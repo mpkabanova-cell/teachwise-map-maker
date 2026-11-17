@@ -15,3 +15,6 @@
 - Keep the editable plan as the versioned EditorPlan model (plan-model.ts, restricted HTML with <span data-tex> formulas), converting legacy Markdown Plans on open; Markdown, JSON and Word exports all read this one model so they always reflect the teacher's latest edits.
 - Validate teacher drafts with validateDraft (minutes total, titles) instead of the reference-matching generation checks; manual wording changes must not be rejected.
 - Build the plan .docx client-side with the docx package and parseLatex→OMML; formulas stay editable Word equations.
+- Export each stage as an indivisible lead row followed by independently flowing paragraph rows, with a document-wide list allocator; this avoids blank pages and cross-list numbering.
+- Put all generated teaching tasks and student actions in stage scenarios and distribute unique legacy supplements on conversion; this keeps the editable document free of a repeated task appendix.
+- Flush all mounted editable fields into the current model before exports and persist pending drafts on pagehide; this preserves active edits independently of autosave timing.

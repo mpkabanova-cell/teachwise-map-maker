@@ -28,10 +28,10 @@ export type EditorPlan = {
 export const DEFAULT_LABELS: EditorPlan['labels'] = { materials: 'Материалы к уроку', tasksAndResults: 'Задачи и результаты', objectives: 'Задачи урока', results: 'Планируемые результаты', concepts: 'Основные понятия', stages: 'Ход урока', content: 'Задания и ответы', homework: 'Домашнее задание' };
 
 export const DEFAULT_MATERIALS: Material[] = [
-  { id: 'presentation', title: 'Презентация', note: 'Учителю — для показа на всех этапах урока', status: 'create' },
-  { id: 'worksheet', title: 'Рабочий лист', note: 'Каждому ученику — для закрепления и самостоятельной работы', status: 'create' },
+  { id: 'presentation', title: 'Презентация', note: 'Учителю и классу · проблемная ситуация, объяснение и самопроверка', status: 'create' },
+  { id: 'worksheet', title: 'Рабочий лист', note: 'Каждому ученику · самостоятельная работа и самопроверка', status: 'create' },
   { id: 'homework', title: 'Домашние задания', note: 'Ученикам — в конце урока, для работы дома', status: 'available', anchor: 'block-homework' },
-  { id: 'classwork', title: 'Классная работа', note: 'Ученикам — задания для работы на уроке', status: 'create' },
+  { id: 'classwork', title: 'Классная работа', note: 'Каждой паре · первичное закрепление и взаимопроверка', status: 'create' },
   { id: 'motivation', title: 'Мотивирующее задание', note: 'Классу — в начале урока, чтобы заинтересовать', status: 'create' },
 ];
 
@@ -59,6 +59,24 @@ function splitStage(content: string) {
   return { title, goal: get('Цель этапа'), teacher: get('Деятельность учителя'), students: get('Деятельность учащихся'), result: get('Результат этапа') };
 }
 
+/** Move legacy supplementary material to its teaching stage; keep only unseen examples/tasks. */
+export function distributeContent(stages: EditorStage[], content: string): EditorStage[] {
+  const next = stages.map(s => ({ ...s }));
+  const seen = new Set(next.flatMap(s => [...s.scenario.matchAll(/data-tex="([^"]+)"/g)].map(m => m[1]?.replace(/\s/g, ''))));
+  let target = Math.max(0, next.findIndex(s => /открытие|объяснение|тренировка|применение/i.test(s.title)));
+  for (const part of content.split(/(?=<p><strong>)/)) {
+    const title = part.match(/^<p><strong>(.*?)<\/strong><\/p>/)?.[1] ?? '';
+    const pattern = /ответ|самопровер|самостоятель|вариант/i.test(title) ? /самостоятель|контрольной|самопровер/i : /закрепление/i.test(title) ? /закрепление/i : /мотивац|проблем/i.test(title) ? /мотивац/i : null;
+    if (pattern) { const index = next.findIndex(s => pattern.test(s.title)); if (index >= 0) target = index; }
+    const formulas = [...part.matchAll(/data-tex="([^"]+)"/g)].map(m => m[1]?.replace(/\s/g, ''));
+    if (!formulas.length || formulas.every(f => seen.has(f))) continue;
+    const stage = next[target];
+    if (stage) stage.scenario += part;
+    formulas.forEach(f => seen.add(f));
+  }
+  return next;
+}
+
 const stripTitle = (text: string, title: string) => (text ?? '').replace(new RegExp(`^\\s*#{1,4}\\s*${title}\\s*\\n?`, 'i'), '').trim();
 const tableRows = (text: string) => (text ?? '').split('\n').filter(l => /^\s*\|/.test(l))
   .map(l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim()))
@@ -83,7 +101,7 @@ export function planToEditor(plan: Plan): EditorPlan {
   const prereq = stripTitle(plan.prerequisites?.content, 'Опорные знания и умения');
   const stages: EditorStage[] = (plan.lessonStages ?? []).map((s, i) => {
     const p = splitStage(s.content);
-    const scenarioMd = [p.teacher, p.students && `**Ученики:** ${p.students}`, p.result && `**Результат этапа:** ${p.result}`].filter(Boolean).join('\n\n');
+    const scenarioMd = p.teacher || p.students;
     let scenario = mdToRich(scenarioMd);
     if (i === 1 && prereq) scenario += `<p><strong>Опорные знания:</strong></p>${mdToRich(prereq)}`;
     return { id: s.id || `stage-${i + 1}`, title: p.title.replace(/^\d+\.\s*/, '') || `Этап ${i + 1}`, goal: mdToRich(p.goal), minutes: s.durationMinutes, scenario };
@@ -98,8 +116,8 @@ export function planToEditor(plan: Plan): EditorPlan {
     objectives: mdToRich(stripTitle(plan.objectives?.content, 'Задачи урока')),
     results,
     concepts: listHtml(concepts),
-    stages,
-    content: mdToRich(stripTitle(plan.lessonContent?.content, 'Содержание урока')),
+    stages: distributeContent(stages, mdToRich(stripTitle(plan.lessonContent?.content, 'Содержание урока'))),
+    content: '',
     homework: mdToRich(stripTitle(plan.homework?.content, 'Домашнее задание')),
     source: plan,
   };
@@ -110,7 +128,7 @@ export const isLegacyPlan = (v: unknown): v is Plan => !!v && typeof v === 'obje
 
 /** Accepts editor JSON or the older Markdown-based Plan JSON. */
 export function toEditorPlan(v: unknown): EditorPlan {
-  if (isEditorPlan(v)) return v;
+  if (isEditorPlan(v)) return { ...v, stages: distributeContent(v.stages, v.content), content: '' };
   if (isLegacyPlan(v)) return planToEditor(v);
   throw new Error('Неизвестный формат плана');
 }

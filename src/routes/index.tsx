@@ -100,7 +100,12 @@ function Index() {
     } catch (e) { console.error(e); toast.error('Не удалось перегенерировать ход урока. Текущая версия сохранена — можно продолжать работу.'); }
     finally { setRegenerating(false); }
   }
-  function current() { (document.activeElement as HTMLElement|null)?.dispatchEvent?.(new Event('input',{bubbles:true})); return planRef.current!; }
+  function current(): EditorPlan {
+    document.querySelectorAll('[data-rich]').forEach(el => el.dispatchEvent(new Event('flush-plan-field')));
+    const latest = planRef.current;
+    if (!latest) throw new Error('План не открыт');
+    return structuredClone(latest);
+  }
   async function downloadWord() {
     const p=current(); const errors=validateDraft(p);
     if (errors.length) { toast.error(`Перед скачиванием исправьте: ${errors.join('; ')}`); document.getElementById('block-stages')?.scrollIntoView({behavior:'smooth'}); return; }

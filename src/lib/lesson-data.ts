@@ -3,6 +3,7 @@ import reference from '@/data/math_6_reference.json';
 export type Lesson = (typeof reference)[number];
 export const lessons: Lesson[] = reference;
 export function lessonDisplayTitle(lesson: Lesson): string {
+  if (lesson.lessonNumber === 39) return 'Сложение смешанных чисел';
   return lesson.lessonType === 'урок контроля'
     ? `${lesson.lessonTopic} «${lesson.unitTopic}»`
     : lesson.lessonTopic;

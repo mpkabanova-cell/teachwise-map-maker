@@ -28,6 +28,14 @@ export function createAutosave(onStatus: (s: SaveStatus) => void, delay = 500) {
       if (mySeq === seq) { pending = null; onStatus('saved'); }
     } catch { if (mySeq === seq) onStatus('error'); }
   };
+  // A refresh must not discard the pending debounce.
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => {
+    if (!pending) return;
+    try {
+      localStorage.setItem(KEY(pending.id), JSON.stringify({ seq, savedAt: Date.now(), plan: pending }));
+      localStorage.setItem(LAST, pending.id);
+    } catch { /* Keep the normal retry path for storage failures. */ }
+  });
   return {
     schedule(plan: EditorPlan) { pending = plan; const my = ++seq; onStatus('saving'); clearTimeout(timer); timer = setTimeout(() => void write(plan, my), delay); },
     now(plan: EditorPlan) { pending = plan; const my = ++seq; clearTimeout(timer); onStatus('saving'); void write(plan, my); },

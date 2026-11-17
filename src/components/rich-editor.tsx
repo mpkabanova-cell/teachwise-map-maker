@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ElementType } from 'react';
 import katex from 'katex';
 import { Bold, Italic, Underline, Strikethrough, List, ListOrdered, Link2, Sigma } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 const ALLOWED = new Set(['p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'span']);
 const RENAME: Record<string, string> = { b: 'strong', i: 'em', strike: 's', del: 's', div: 'p', h1: 'p', h2: 'p', h3: 'p', h4: 'p' };
@@ -33,7 +34,8 @@ export function sanitizeHtml(html: string): string {
       else copy(child, inner);
     }
   };
-  copy(doc.body.firstChild!, out);
+  const body = doc.body.firstChild;
+  if (body) copy(body, out);
   return out.innerHTML.replace(/<p><\/p>/g, '');
 }
 
@@ -74,9 +76,15 @@ export function Editable({ value, onChange, as = 'div', className = '', placehol
     if (singleLine) { const text = (el.textContent ?? '').replace(/\u00a0/g, ' '); last.current = text; onChange(text); return; }
     hydrateMath(el); const html = serialize(el); last.current = html; onChange(html);
   };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.addEventListener('flush-plan-field', emit);
+    return () => el.removeEventListener('flush-plan-field', emit);
+  });
   return <Tag ref={ref} data-rich="" contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline={!singleLine} data-placeholder={placeholder}
     className={`rich-editable ${className}`}
-    onInput={emit}
+    onInput={emit} onBlur={emit}
     onKeyDown={(e: React.KeyboardEvent) => { if (singleLine && e.key === 'Enter') e.preventDefault(); }}
     onPaste={(e: React.ClipboardEvent) => {
       e.preventDefault();
@@ -129,7 +137,7 @@ export function FormatToolbar() {
     setMath(null);
   };
   const B = ({ label, onDown, children }: { label: string; onDown: (e: React.MouseEvent) => void; children: React.ReactNode }) =>
-    <button type="button" aria-label={label} title={label} onMouseDown={onDown} className="flex size-8 items-center justify-center rounded text-foreground hover:bg-secondary">{children}</button>;
+    <Button type="button" variant="ghost" size="icon" aria-label={label} title={label} onMouseDown={onDown} className="size-8">{children}</Button>;
   const err = math ? texError(math.tex) : null;
   return <>
     {pos && <div role="toolbar" aria-label="Форматирование" className="fixed z-50 flex items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-lg" style={{ top: pos.top, left: pos.left }}>
@@ -148,7 +156,7 @@ export function FormatToolbar() {
       <input autoFocus value={math.tex} onChange={e => setMath({ ...math, tex: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') applyMath(); if (e.key === 'Escape') setMath(null); }} className="w-full rounded border bg-background px-2 py-1 font-mono text-sm" aria-invalid={!!err} />
       <div className="mt-2 min-h-8 text-center" dangerouslySetInnerHTML={{ __html: err ? '' : katex.renderToString(math.tex.replace(/\\frac(?=\s*\{)/g, '\\dfrac'), { throwOnError: false }) }} />
       {err && <p role="alert" className="text-xs text-destructive">Ошибка в формуле: {err}</p>}
-      <div className="mt-2 flex justify-end gap-2"><button type="button" className="rounded px-2 py-1 text-sm text-muted-foreground hover:bg-secondary" onClick={() => setMath(null)}>Отмена</button><button type="button" disabled={!!err} className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-50" onClick={applyMath}>Готово</button></div>
+      <div className="mt-2 flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={() => setMath(null)}>Отмена</Button><Button type="button" size="sm" disabled={!!err} onClick={applyMath}>Готово</Button></div>
     </div>}
   </>;
 }
