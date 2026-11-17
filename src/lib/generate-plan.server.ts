@@ -36,7 +36,6 @@ export async function generatePlan(lessonNumber: number): Promise<Plan> {
     const errors = [...validateLessonPlan(plan,lesson), ...checkAgainstContext(plan, lesson, digests), ...validateScenario(plan)];
     if (errors.length === 0) { await saveDigest(makeDigest(plan, lesson.lessonNumber)); return plan; }
     console.warn('Validation', attempt, errors);
-    if (errors.some(e => e.startsWith('Урок 39:'))) console.warn('Scenario diagnostic', plan.lessonStages[6]?.content);
     correction = `Исправь ошибки предыдущей генерации: ${errors.join('; ')}. Повтори генерацию целиком.`;
   }
   throw new Error('Не удалось проверить готовый план');

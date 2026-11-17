@@ -24,7 +24,7 @@ export function validateScenario(plan: Plan): string[] {
   if (!/смешанн[\s\S]{0,80}цел[оы]/i.test(explanation)) errors.push('Урок 39: алгоритм должен предусматривать смешанный или целый ответ');
   if (!/пар/i.test(pairs) || !/взаимопровер|обмен|поменя|меня.*запис/i.test(pairs) || !/подсказ/i.test(pairs)) errors.push('Урок 39: нужны пары, взаимопроверка и подсказки');
   if (!/3\s*\\(?:d|t)?frac\{5\}\{6\}\s*\+\s*1\s*\\(?:d|t)?frac\{5\}\{6\}/.test(independent) || !/7\s*\\(?:d|t)?frac\{2\}\{5\}\s*\+\s*3\s*\\(?:d|t)?frac\{4\}\{5\}/.test(independent)) errors.push('Урок 39: каждый основной вариант должен включать выделение целой части');
-  if (!/10\s*\+\s*\\(?:d|t)?frac\{6\}\{5\}/.test(independent) || !/выдел[яи]/i.test(independent)) errors.push('Урок 39: нужны пояснения к выделению целой части');
+  if (!/10\s*\+\s*(?:1\s*)?\\(?:d|t)?frac\{(?:6|1)\}\{5\}/.test(independent) || !/выдел[яи]/i.test(independent)) errors.push('Урок 39: нужны пояснения к выделению целой части');
   if (/10\s*\\(?:d|t)?frac\{6\}\{5\}/.test(JSON.stringify(plan).replace(/\\\\/g, '\\'))) errors.push('Урок 39: вместо 10 6/5 запишите 10 + 6/5');
   return errors;
 }

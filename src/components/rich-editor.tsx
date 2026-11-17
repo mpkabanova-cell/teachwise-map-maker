@@ -73,8 +73,8 @@ export function Editable({ value, onChange, as = 'div', className = '', placehol
   }, [value, singleLine]);
   const emit = () => {
     const el = ref.current; if (!el) return;
-    if (singleLine) { const text = (el.textContent ?? '').replace(/\u00a0/g, ' '); last.current = text; onChange(text); return; }
-    hydrateMath(el); const html = serialize(el); last.current = html; onChange(html);
+    if (singleLine) { const text = (el.textContent ?? '').replace(/\u00a0/g, ' '); if (text === last.current) return; last.current = text; onChange(text); return; }
+    hydrateMath(el); const html = serialize(el); if (html === last.current) return; last.current = html; onChange(html);
   };
   useEffect(() => {
     const el = ref.current;

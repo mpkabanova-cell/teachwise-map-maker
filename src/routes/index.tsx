@@ -80,6 +80,7 @@ function Index() {
   }
   const update=(fn:(p:EditorPlan)=>EditorPlan)=>{ if (!planRef.current) return; const next=fn(planRef.current); planRef.current=next; setPlanState(next); autosave.schedule(next); };
   useEffect(()=>{ const id=lastOpenedId(); const draft=id ? loadDraft(id) : null; if (draft) openPlan(draft); },[]);
+  useEffect(() => { window.addEventListener('pagehide', autosave.flush); return () => window.removeEventListener('pagehide', autosave.flush); }, [autosave]);
   useEffect(()=>{ setHasDraft(Boolean(selected && loadDraft(`lesson-${selected.lessonNumber}`))); },[selected,plan]);
   async function createPlan() {
     if (!selected || !available || loading) return;
