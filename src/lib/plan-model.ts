@@ -1,0 +1,173 @@
+import { marked } from 'marked';
+import { lessons, lessonDisplayTitle } from './lesson-data';
+import type { Plan } from './lesson-plan';
+
+/** Versioned, editable plan. Rich fields hold a restricted HTML subset; formulas are <span data-tex="..."></span>. */
+export const EDITOR_VERSION = 1;
+export type Rich = string;
+export type EditorStage = { id: string; title: string; goal: Rich; minutes: number; scenario: Rich };
+export type ResultGroup = { id: string; label: string; content: Rich };
+export type Material = { id: string; title: string; note: string; status: 'available' | 'create'; anchor?: string };
+export type EditorPlan = {
+  version: typeof EDITOR_VERSION;
+  id: string;
+  lessonNumber: number;
+  header: { title: string; subject: string; grade: string; lessonType: string; durationMinutes: number; goal: Rich };
+  labels: { materials: string; tasksAndResults: string; objectives: string; results: string; concepts: string; stages: string; content: string; homework: string };
+  materials: Material[];
+  objectives: Rich;
+  results: ResultGroup[];
+  concepts: Rich;
+  stages: EditorStage[];
+  content: Rich;
+  homework: Rich;
+  /** Original validated plan: kept for the technological card. */
+  source?: Plan;
+};
+
+export const DEFAULT_LABELS: EditorPlan['labels'] = { materials: 'Материалы к уроку', tasksAndResults: 'Задачи и результаты', objectives: 'Задачи урока', results: 'Планируемые результаты', concepts: 'Основные понятия', stages: 'Ход урока', content: 'Задания и ответы', homework: 'Домашнее задание' };
+
+export const DEFAULT_MATERIALS: Material[] = [
+  { id: 'presentation', title: 'Презентация', note: 'Учителю — для показа на всех этапах урока', status: 'create' },
+  { id: 'worksheet', title: 'Рабочий лист', note: 'Каждому ученику — для закрепления и самостоятельной работы', status: 'create' },
+  { id: 'homework', title: 'Домашние задания', note: 'Ученикам — в конце урока, для работы дома', status: 'available', anchor: 'block-homework' },
+  { id: 'classwork', title: 'Классная работа', note: 'Ученикам — задания для работы на уроке', status: 'create' },
+  { id: 'motivation', title: 'Мотивирующее задание', note: 'Классу — в начале урока, чтобы заинтересовать', status: 'create' },
+];
+
+const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const mathSpan = (tex: string) => `<span data-tex="${escapeAttr(tex.trim())}"></span>`;
+
+/** Markdown with \( \) / \[ \] formulas → restricted HTML. */
+export function mdToRich(md: string): Rich {
+  if (!md?.trim()) return '';
+  const formulas: string[] = [];
+  const protectedMd = md.replace(/\r\n/g, '\n')
+    .replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$/g, (_m, a?: string, b?: string, c?: string) => { formulas.push((a ?? b ?? c ?? '').replace(/\s*\n\s*/g, ' ')); return `@@F${formulas.length - 1}@@`; });
+  const html = (marked.parse(protectedMd, { async: false, gfm: true, breaks: false }) as string)
+    .replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g, '<p><strong>$1</strong></p>')
+    .replace(/<\/?(?:table|thead|tbody|tr|th|td|hr|code|pre|blockquote)[^>]*>/g, m => (/<\/(?:td|th)>/.test(m) ? ' ' : /<\/tr>/.test(m) ? '<br>' : ''))
+    .replace(/@@F(\d+)@@/g, (_m, i: string) => mathSpan(formulas[Number(i)] ?? ''))
+    .replace(/\n+/g, '').trim();
+  return html;
+}
+
+function splitStage(content: string) {
+  const parts = content.split(/\*\*(Цель этапа|Деятельность учителя|Деятельность учащихся|Результат этапа):?\*\*:?/i);
+  const get = (label: string) => { const i = parts.findIndex(p => p.toLocaleLowerCase('ru') === label.toLocaleLowerCase('ru')); return i < 0 ? '' : (parts[i + 1] ?? '').trim(); };
+  const title = (parts[0]?.match(/^\s*###\s*(.+?)(?:\n|$)/)?.[1] ?? '').trim();
+  return { title, goal: get('Цель этапа'), teacher: get('Деятельность учителя'), students: get('Деятельность учащихся'), result: get('Результат этапа') };
+}
+
+const stripTitle = (text: string, title: string) => (text ?? '').replace(new RegExp(`^\\s*#{1,4}\\s*${title}\\s*\\n?`, 'i'), '').trim();
+const tableRows = (text: string) => (text ?? '').split('\n').filter(l => /^\s*\|/.test(l))
+  .map(l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim()))
+  .filter(r => r.length >= 2 && !r.every(c => /^:?-{2,}:?$/.test(c)));
+const listHtml = (items: string[]) => items.length ? `<ul>${items.map(i => `<li>${mdToRich(i).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>` : '';
+const splitItems = (text: string) => text.split(/;(?![^\\]*\\\))/).map(s => s.trim()).filter(Boolean);
+
+/** Converts the generated (or older stored) Markdown Plan into the editor model, keeping tasks, formulas and examples. */
+export function planToEditor(plan: Plan): EditorPlan {
+  const ref = lessons.find(l => l.lessonNumber === plan.lesson.number);
+  const groups = new Map<string, string[]>();
+  for (const row of tableRows(plan.plannedResults?.table).slice(1)) {
+    const head = (row[0] ?? '').replace(/\*\*/g, '').trim();
+    const label = /^Метапредмет/i.test(head) ? 'Метапредметные' : /^Личност/i.test(head) ? 'Личностные' : /^Предмет/i.test(head) ? 'Предметные' : head;
+    groups.set(label, [...(groups.get(label) ?? []), ...splitItems(row.slice(1).join(' | '))]);
+  }
+  const order = ['Личностные', 'Метапредметные', 'Предметные'];
+  const results = [...groups.entries()].sort((a, b) => (order.indexOf(a[0]) + 99) % 99 - (order.indexOf(b[0]) + 99) % 99)
+    .map(([label, items]) => ({ id: `results-${order.indexOf(label) >= 0 ? order[order.indexOf(label)] : label}`.toLowerCase(), label, content: listHtml(items) }));
+  const conceptRows = tableRows(plan.keyConcepts?.table).slice(1);
+  const concepts = [...new Set(conceptRows.flatMap(r => [r[0], r[1]]).flatMap(c => splitItems(c ?? '')).filter(c => c && c !== '—'))];
+  const prereq = stripTitle(plan.prerequisites?.content, 'Опорные знания и умения');
+  const stages: EditorStage[] = (plan.lessonStages ?? []).map((s, i) => {
+    const p = splitStage(s.content);
+    const scenarioMd = [p.teacher, p.students && `**Ученики:** ${p.students}`, p.result && `**Результат этапа:** ${p.result}`].filter(Boolean).join('\n\n');
+    let scenario = mdToRich(scenarioMd);
+    if (i === 1 && prereq) scenario += `<p><strong>Опорные знания:</strong></p>${mdToRich(prereq)}`;
+    return { id: s.id || `stage-${i + 1}`, title: p.title.replace(/^\d+\.\s*/, '') || `Этап ${i + 1}`, goal: mdToRich(p.goal), minutes: s.durationMinutes, scenario };
+  });
+  return {
+    version: EDITOR_VERSION,
+    id: `lesson-${plan.lesson.number}`,
+    lessonNumber: plan.lesson.number,
+    header: { title: ref ? lessonDisplayTitle(ref) : plan.lesson.title, subject: plan.lesson.subject, grade: plan.lesson.grade, lessonType: plan.lesson.lessonType, durationMinutes: plan.lesson.durationMinutes || 45, goal: mdToRich(stripTitle(plan.goal?.content, 'Цель урока')) },
+    labels: { ...DEFAULT_LABELS },
+    materials: DEFAULT_MATERIALS.map(m => ({ ...m })),
+    objectives: mdToRich(stripTitle(plan.objectives?.content, 'Задачи урока')),
+    results,
+    concepts: listHtml(concepts),
+    stages,
+    content: mdToRich(stripTitle(plan.lessonContent?.content, 'Содержание урока')),
+    homework: mdToRich(stripTitle(plan.homework?.content, 'Домашнее задание')),
+    source: plan,
+  };
+}
+
+export const isEditorPlan = (v: unknown): v is EditorPlan => !!v && typeof v === 'object' && (v as EditorPlan).version === EDITOR_VERSION && Array.isArray((v as EditorPlan).stages);
+export const isLegacyPlan = (v: unknown): v is Plan => !!v && typeof v === 'object' && !!(v as Plan).lesson && Array.isArray((v as Plan).lessonStages);
+
+/** Accepts editor JSON or the older Markdown-based Plan JSON. */
+export function toEditorPlan(v: unknown): EditorPlan {
+  if (isEditorPlan(v)) return v;
+  if (isLegacyPlan(v)) return planToEditor(v);
+  throw new Error('Неизвестный формат плана');
+}
+
+export const totalMinutes = (p: EditorPlan) => p.stages.reduce((s, st) => s + (Number(st.minutes) || 0), 0);
+
+const plain = (html: string) => html.replace(/<span data-tex="[^"]*"><\/span>/g, 'x').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+
+/** Draft checks for a teacher's edited plan — independent of the reference wording. */
+export function validateDraft(p: EditorPlan): string[] {
+  const errors: string[] = [];
+  const total = totalMinutes(p);
+  if (total !== p.header.durationMinutes) errors.push(`Сумма времени этапов ${total} мин, а должна быть ${p.header.durationMinutes} мин`);
+  p.stages.forEach((s, i) => {
+    if (!Number.isInteger(Number(s.minutes)) || Number(s.minutes) <= 0) errors.push(`Этап ${i + 1}: длительность должна быть целым положительным числом`);
+    if (!s.title.trim()) errors.push(`Этап ${i + 1}: нет названия`);
+  });
+  if (!plain(p.header.title)) errors.push('Не указана тема урока');
+  if (!p.stages.length) errors.push('Нет этапов урока');
+  return errors;
+}
+
+/** Restricted HTML → Markdown with \( \) formulas (for the Markdown download). Needs a DOM. */
+export function richToMd(html: string): string {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const walk = (n: Node, listDepth = 0): string => {
+    if (n.nodeType === 3) return (n.textContent ?? '').replace(/\u00a0/g, ' ');
+    if (!(n instanceof HTMLElement)) return '';
+    const inner = () => [...n.childNodes].map(c => walk(c, listDepth)).join('');
+    const tag = n.tagName.toLowerCase();
+    if (n.dataset['tex'] !== undefined) return `\\(${n.dataset['tex']}\\)`;
+    if (tag === 'strong' || tag === 'b') return `**${inner()}**`;
+    if (tag === 'em' || tag === 'i') return `*${inner()}*`;
+    if (tag === 's' || tag === 'strike' || tag === 'del') return `~~${inner()}~~`;
+    if (tag === 'u') return inner();
+    if (tag === 'a') return `[${inner()}](${n.getAttribute('href') ?? ''})`;
+    if (tag === 'br') return '\n';
+    if (tag === 'p' || tag === 'div') return `${inner().trim()}\n\n`;
+    if (tag === 'ul' || tag === 'ol') return [...n.children].map((li, i) => `${'  '.repeat(listDepth)}${tag === 'ol' ? `${i + 1}.` : '-'} ${[...li.childNodes].map(c => walk(c, listDepth + 1)).join('').trim()}`).join('\n') + '\n\n';
+    return inner();
+  };
+  return walk(doc.body.firstChild!).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function editorToMarkdown(p: EditorPlan): string {
+  const L = p.labels;
+  return [
+    `# ${plain(p.header.title)}`,
+    `**${p.header.subject} · ${p.header.grade} · ${p.header.lessonType} · ${p.header.durationMinutes} минут**`,
+    `**Цель урока:** ${richToMd(p.header.goal)}`,
+    `## ${L.materials}`, p.materials.map(m => `- **${m.title}** — ${m.note}`).join('\n'),
+    `## ${L.tasksAndResults}`, `### ${L.objectives}`, richToMd(p.objectives),
+    `### ${L.results}`, ...p.results.map(r => `**${r.label}**\n\n${richToMd(r.content)}`),
+    `### ${L.concepts}`, richToMd(p.concepts),
+    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n${richToMd(s.scenario)}`),
+    ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),
+    `## ${L.homework}`, richToMd(p.homework),
+  ].filter(Boolean).join('\n\n');
+}
