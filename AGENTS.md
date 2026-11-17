@@ -12,3 +12,6 @@
 - Derive control-work display titles from the reference section without changing lessonTopic; this preserves exact source matching while making titles meaningful in the UI and downloads.
 - Pass the full passed-lesson list, forbidden future concepts, series position and digests of earlier series plans (stored server-only in lesson_plan_digests) to generation, and reject plans failing the context checks; this prevents repeated tasks and knowledge from later lessons.
 - Build the technological lesson card (form 1 of the uploaded «Положение о ТКУ») client-side from the already validated plan, without a second AI request, and export it as a Word-compatible HTML .doc with MathML formulas; this keeps the card consistent with the checked plan and costs no extra generation.
+- Keep the editable plan as the versioned EditorPlan model (plan-model.ts, restricted HTML with <span data-tex> formulas), converting legacy Markdown Plans on open; Markdown, JSON and Word exports all read this one model so they always reflect the teacher's latest edits.
+- Validate teacher drafts with validateDraft (minutes total, titles) instead of the reference-matching generation checks; manual wording changes must not be rejected.
+- Build the plan .docx client-side with the docx package and parseLatex→OMML; formulas stay editable Word equations.
