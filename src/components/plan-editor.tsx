@@ -79,6 +79,10 @@ export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRe
             <div className="flex font-semibold"><span className="mr-1 shrink-0">Этап {i + 1}.</span><Editable as="h3" label={`Название этапа ${i + 1}`} singleLine value={s.title} onChange={v => setStage(s.id, { title: textOnly(v) })} className="min-w-0 flex-1" /></div>
             <div className="mt-1 text-sm"><span className="font-semibold">Цель этапа: </span><Editable as="span" label={`Цель этапа ${i + 1}`} placeholder="Укажите цель этапа" value={s.goal} onChange={v => setStage(s.id, { goal: v })} className="result-rich rich-inline" /></div>
             <Editable label={`Сценарий этапа ${i + 1}`} value={s.scenario} onChange={v => setStage(s.id, { scenario: v })} className="result-rich mt-3 text-sm leading-relaxed" />
+            {i === plan.stages.length - 1 && <div id="block-homework" className="mt-4 text-sm">
+              <Editable as="h4" label="Заголовок домашнего задания" singleLine value={plan.labels.homework} onChange={setL('homework')} className="mb-1 font-semibold" />
+              <Editable label="Домашнее задание" value={plan.homework} onChange={v => update(p => ({ ...p, homework: v }))} className="result-rich leading-relaxed" />
+            </div>}
           </div>
         </li>)}
       </ol>
@@ -89,9 +93,5 @@ export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRe
       <Editable label="Задания и ответы" value={plan.content} onChange={v => update(p => ({ ...p, content: v }))} className="result-rich result-content text-sm" />
     </Card>}
 
-    <Card id="block-homework">
-      <Editable as="h2" label="Заголовок домашнего задания" singleLine value={plan.labels.homework} onChange={setL('homework')} className="mb-4 text-lg font-bold" />
-      <Editable label="Домашнее задание" value={plan.homework} onChange={v => update(p => ({ ...p, homework: v }))} className="result-rich text-sm" />
-    </Card>
   </div>;
 }

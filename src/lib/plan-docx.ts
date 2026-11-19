@@ -101,6 +101,7 @@ export function buildPlanDocument(p: EditorPlan) {
         ] }),
       ] }),
       ...scenario.map(paragraph => cell([paragraph])),
+      ...(i === p.stages.length - 1 && plainText(p.homework).trim() ? [cell([new Paragraph({ children: [text(`${L.homework}:`, { bold: true })], keepNext: true, spacing: { before: 120 } })]), ...rich(p.homework).map(paragraph => cell([paragraph]))] : []),
     ];
   });
   const children = [
@@ -117,7 +118,6 @@ export function buildPlanDocument(p: EditorPlan) {
         heading(`${L.stages} · ${p.stages.reduce((a, s) => a + s.minutes, 0)} минут`),
         new Table({ width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [1000, CONTENT - 1000], rows: stageRows, borders: { top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE } }),
         ...(p.content ? [heading(L.content), ...rich(p.content)] : []),
-        heading(L.homework), ...rich(p.homework),
       ];
   const doc = new Document({
     creator: 'Урок по плану', title: plainText(p.header.title),
