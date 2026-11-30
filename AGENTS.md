@@ -3,7 +3,9 @@
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting published git history.
 <!-- LOVABLE:END -->
 
-- Keep the sixth-grade mathematics reference as generated JSON from the uploaded spreadsheet; this prevents rereading Excel for each request.
+- Keep each connected subject/grade reference as generated JSON from the uploaded spreadsheet, preserving source lesson types alongside normalized stage types; this prevents rereading Excel for each request.
+- Resolve lessons, context, validation, display titles and draft IDs by subject, grade and lesson number; this prevents same-number lessons from different courses colliding while retaining legacy sixth-grade draft IDs.
+- Namespace algebra digest numeric storage keys by grade using grade × 1000 + lesson number and retain legacy mathematics keys; this isolates course histories without changing the existing digest schema.
 - Keep the full approved methodology prompt and AI request in server-only modules; this protects the prompt/key and lets server-side validation reject malformed plans.
 - Use TanStack Start server functions for one-shot lesson generation; this is the app's internal request boundary.
 - Rank lessons from the configurable academic calendar without filtering any lesson out; teachers retain access to the complete syllabus.

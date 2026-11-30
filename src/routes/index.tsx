@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command';
 import { Skeleton } from '@/components/ui/skeleton';
-import { lessons, subjects, grades, referenceAvailability, rankLessonsByCurrentDate, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
+import { findLesson, lessonPlanId, subjects, grades, referenceAvailability, rankLessonsByCurrentDate, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
 import { planToEditor, toEditorPlan, editorToMarkdown, validateDraft, type EditorPlan } from '@/lib/plan-model';
 import { createAutosave, loadDraft, lastOpenedId, forgetLastOpened, type SaveStatus } from '@/lib/plan-storage';
 import { generateLessonPlan } from '@/lib/generate-plan.functions';
@@ -20,7 +20,7 @@ import logoMark from '@/assets/logo-book-steps.png';
 export const Route = createFileRoute('/')({
   head: () => ({meta: [
     {title:'Создать план урока — Урок по плану'},
-    {name:'description',content:'Готовый план урока математики для 6 класса по тематическому справочнику: содержание, задания, ход урока и домашняя работа.'},
+    {name:'description',content:'Планы уроков математики для 6 класса и алгебры для 7–9 классов по тематическим справочникам: задания, ход урока и домашняя работа.'},
     {property:'og:title',content:'Создать план урока — Урок по плану'},
     {property:'og:description',content:'Выберите тему из тематического планирования и получите содержательный план урока.'},
     {property:'og:type',content:'website'},
@@ -72,20 +72,20 @@ function Index() {
   const [hasDraft,setHasDraft]=useState(false);
   const autosave=useMemo(()=>createAutosave(setSaveStatus),[]);
   const fileRef=useRef<HTMLInputElement>(null);
-  const ranked=useMemo(()=>rankLessonsByCurrentDate(new Date(),grade),[grade]);
+  const ranked=useMemo(()=>rankLessonsByCurrentDate(new Date(),grade,subject),[grade,subject]);
   const available=Boolean(referenceAvailability[subject]?.[grade]);
   function openPlan(next:EditorPlan|undefined, save=false) {
     planRef.current=next;setPlanState(next);setPreviousStages(undefined);setMode('plan');
-    if (next) { const ref=lessons.find(l=>l.lessonNumber===next.lessonNumber); if (ref) setSelected(ref); if (save) autosave.now(next); else setSaveStatus('saved'); }
+    if (next) { setSubject(next.header.subject); setGrade(next.header.grade); const ref=findLesson(next.header.subject,next.header.grade,next.lessonNumber); setSelected(ref); if (save) autosave.now(next); else setSaveStatus('saved'); }
   }
   const update=(fn:(p:EditorPlan)=>EditorPlan)=>{ if (!planRef.current) return; const next=fn(planRef.current); planRef.current=next; setPlanState(next); autosave.schedule(next); };
   useEffect(()=>{ const id=lastOpenedId(); const draft=id ? loadDraft(id) : null; if (draft) openPlan(draft); },[]);
   useEffect(() => { window.addEventListener('pagehide', autosave.flush); return () => window.removeEventListener('pagehide', autosave.flush); }, [autosave]);
-  useEffect(()=>{ setHasDraft(Boolean(selected && loadDraft(`lesson-${selected.lessonNumber}`))); },[selected,plan]);
+  useEffect(()=>{ setHasDraft(Boolean(selected && loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)))); },[selected,plan,subject,grade]);
   async function createPlan() {
     if (!selected || !available || loading) return;
     setLoading(true);setError(false);openPlan(undefined);
-    try { const result=await generateLessonPlan({data:{lessonNumber:selected.lessonNumber}});openPlan(planToEditor(result),true); }
+    try { const result=await generateLessonPlan({data:{subject,grade,lessonNumber:selected.lessonNumber}});openPlan(planToEditor(result),true); }
     catch (e) { console.error(e);setError(true); }
     finally {setLoading(false); }
   }
@@ -93,7 +93,7 @@ function Index() {
     const current=planRef.current; if (!current || regenerating) return;
     setRegenerating(true);
     try {
-      const result=await generateLessonPlan({data:{lessonNumber:current.lessonNumber}});
+      const result=await generateLessonPlan({data:{subject:current.header.subject,grade:current.header.grade,lessonNumber:current.lessonNumber}});
       const fresh=planToEditor(result);
       setPreviousStages(planRef.current?.stages);
       update(p=>({...p, stages:fresh.stages, source: p.source ? {...p.source, lessonStages:result.lessonStages} : result}));
@@ -130,7 +130,7 @@ function Index() {
         </div>
         {!available && <p className="mt-5 text-sm text-muted-foreground">{subject !== 'Математика' ? 'Для выбранного предмета справочник пока не подключён.' : 'Для этой комбинации предмета и класса тематический справочник пока не подключён.'}</p>}
         {available && selected && <div className="mt-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span className="rounded bg-secondary px-2 py-1 font-semibold text-secondary-foreground">Урок {selected.lessonNumber}</span><span>{selected.lessonType}</span><span aria-hidden="true">·</span><span>{selected.quarter} четверть, {selected.week} неделя</span></div>}
-        <div className="mt-8 flex flex-wrap items-center gap-5"><Button size="lg" disabled={!available || !selected} onClick={createPlan} className="h-12 px-6"><Sparkles size={17}/>Сформировать план урока</Button>{hasDraft && selected && <Button size="lg" variant="outline" className="h-12" onClick={()=>{const d=loadDraft(`lesson-${selected.lessonNumber}`); if (d) openPlan(d);}}><FolderOpen size={17}/>Открыть сохранённый план</Button>}<Button size="lg" variant="ghost" className="h-12" onClick={()=>fileRef.current?.click()}><FolderOpen size={17}/>Открыть файл плана</Button><input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; if (f) void openFile(f); e.target.value='';}}/><span className="text-sm text-muted-foreground">{selected ? `${selected.hours*45} минут · Математика · 6 класс` : 'Выберите предмет, класс и тему урока.'}</span></div>
+        <div className="mt-8 flex flex-wrap items-center gap-5"><Button size="lg" disabled={!available || !selected} onClick={createPlan} className="h-12 px-6"><Sparkles size={17}/>Сформировать план урока</Button>{hasDraft && selected && <Button size="lg" variant="outline" className="h-12" onClick={()=>{const d=loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)); if (d) openPlan(d);}}><FolderOpen size={17}/>Открыть сохранённый план</Button>}<Button size="lg" variant="ghost" className="h-12" onClick={()=>fileRef.current?.click()}><FolderOpen size={17}/>Открыть файл плана</Button><input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; if (f) void openFile(f); e.target.value='';}}/><span className="text-sm text-muted-foreground">{selected ? `${selected.hours*45} минут · ${subject} · ${grade}` : 'Выберите предмет, класс и тему урока.'}</span></div>
         {error && <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-destructive">Не удалось сформировать план. Попробуйте ещё раз.<Button variant="outline" size="sm" onClick={createPlan}>Повторить</Button></div>}
       </section>
        {available && !ranked.isVacation && <section className="mt-10"><div className="mb-5 flex items-center justify-between gap-4"><div><h2 className="font-display text-xl font-bold">Актуально по плану</h2><p className="mt-1 text-sm text-muted-foreground">Темы текущей учебной недели</p></div><span className="text-xs text-muted-foreground">{ranked.current.length} уроков</span></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ranked.current.map(l=><Button key={l.lessonNumber} variant="outline" onClick={()=>setSelected(l)} className={`h-auto min-h-28 w-full items-start justify-start whitespace-normal border bg-card p-5 text-left shadow-none transition-colors hover:border-primary/40 ${selected?.lessonNumber===l.lessonNumber ? 'border-primary bg-secondary' : ''}`}><div className="flex w-full flex-col items-start gap-2"><span className="text-xs font-semibold text-primary">УРОК {l.lessonNumber} <span className="text-muted-foreground">· {l.week} НЕДЕЛЯ</span></span><span className="line-clamp-2 text-sm font-semibold leading-relaxed text-foreground">{lessonDisplayTitle(l)}</span></div></Button>)}</div></section>}

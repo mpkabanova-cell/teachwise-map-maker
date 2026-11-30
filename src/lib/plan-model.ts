@@ -1,5 +1,5 @@
 import { marked } from 'marked';
-import { lessons, lessonDisplayTitle } from './lesson-data';
+import { findLesson, lessonPlanId, lessonDisplayTitle } from './lesson-data';
 import type { Plan } from './lesson-plan';
 
 /** Versioned, editable plan. Rich fields hold a restricted HTML subset; formulas are <span data-tex="..."></span>. */
@@ -86,7 +86,7 @@ const splitItems = (text: string) => text.split(/;(?![^\\]*\\\))/).map(s => s.tr
 
 /** Converts the generated (or older stored) Markdown Plan into the editor model, keeping tasks, formulas and examples. */
 export function planToEditor(plan: Plan): EditorPlan {
-  const ref = lessons.find(l => l.lessonNumber === plan.lesson.number);
+  const ref = findLesson(plan.lesson.subject, plan.lesson.grade, plan.lesson.number);
   const groups = new Map<string, string[]>();
   for (const row of tableRows(plan.plannedResults?.table).slice(1)) {
     const head = (row[0] ?? '').replace(/\*\*/g, '').trim();
@@ -108,7 +108,7 @@ export function planToEditor(plan: Plan): EditorPlan {
   });
   return {
     version: EDITOR_VERSION,
-    id: `lesson-${plan.lesson.number}`,
+    id: lessonPlanId(plan.lesson.subject, plan.lesson.grade, plan.lesson.number),
     lessonNumber: plan.lesson.number,
     header: { title: ref ? lessonDisplayTitle(ref) : plan.lesson.title, subject: plan.lesson.subject, grade: plan.lesson.grade, lessonType: plan.lesson.lessonType, durationMinutes: plan.lesson.durationMinutes || 45, goal: mdToRich(stripTitle(plan.goal?.content, 'Цель урока')) },
     labels: { ...DEFAULT_LABELS },

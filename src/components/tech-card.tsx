@@ -1,5 +1,5 @@
 import { RichText, ResultList, rowsFromTable, withoutTitle } from '@/components/plan-result';
-import { lessons, lessonDisplayTitle } from '@/lib/lesson-data';
+import { findLesson, lessonDisplayTitle } from '@/lib/lesson-data';
 import type { Plan } from '@/lib/lesson-plan';
 
 /** Technological lesson card (form 1 of the «Положение о ТКУ»), built only from the already validated plan. */
@@ -15,7 +15,7 @@ function stageParts(content: string) {
 const Blank = () => <span className="tc-blank">заполняет учитель</span>;
 
 export function TechCard({ plan, forExport = false }: { plan: Plan; forExport?: boolean }) {
-  const ref = lessons.find(l => l.lessonNumber === plan.lesson.number);
+  const ref = findLesson(plan.lesson.subject, plan.lesson.grade, plan.lesson.number);
   const title = ref ? lessonDisplayTitle(ref) : plan.lesson.title;
   const results = rowsFromTable(plan.plannedResults.table).slice(1);
   const concepts = rowsFromTable(plan.keyConcepts.table).slice(1).flatMap(r => [r[0], r[1]]).filter(c => c && c !== '—').join('; ');

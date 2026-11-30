@@ -1,4 +1,4 @@
-import { lessonDisplayTitle, lessons, type Lesson } from './lesson-data';
+import { lessonDisplayTitle, findLesson, type Lesson } from './lesson-data';
 import katex from 'katex';
 
 export type Stage = { id: string; durationMinutes: number; content: string };
@@ -33,7 +33,7 @@ export function validateLessonPlan(p: Plan, lesson: Lesson): string[] {
      if (p.lessonStages.reduce((sum,stage) => sum+stage.durationMinutes,0) !== 45) errors.push('Сумма времени этапов должна быть ровно 45 минут');
   }
   if (!p.goal?.content?.includes(lesson.goal)) errors.push('Цель не совпадает со справочником');
-  if (p.lesson.subject !== 'Математика' || p.lesson.grade !== '6 класс' || Number(p.lesson.quarter) !== lesson.quarter || Number(p.lesson.week) !== lesson.week) errors.push('Метаданные урока не совпадают со справочником');
+  if (p.lesson.subject !== lesson.subject || p.lesson.grade !== lesson.grade || Number(p.lesson.quarter) !== lesson.quarter || Number(p.lesson.week) !== lesson.week) errors.push('Метаданные урока не совпадают со справочником');
   if (!p.lessonContent?.content || !p.homework?.content) errors.push('Нет содержания или домашнего задания');
   if (!p.objectives?.content || !p.plannedResults?.table || !p.keyConcepts?.table || !p.prerequisites?.content) errors.push('Не хватает обязательных разделов');
   if (p.keyConcepts?.table && (!p.keyConcepts.table.includes('Основные понятия') || !p.keyConcepts.table.includes('Новые понятия') || lesson.keyConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))) || lesson.newConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))))) errors.push('Понятия не соответствуют справочнику');
@@ -62,7 +62,7 @@ export function normalizeMarkdown(text: string) {
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 export function planToMarkdown(p: Plan) {
-  const referenceLesson = lessons.find(lesson => lesson.lessonNumber === p.lesson.number);
+  const referenceLesson = findLesson(p.lesson.subject, p.lesson.grade, p.lesson.number);
   const title = referenceLesson ? lessonDisplayTitle(referenceLesson) : p.lesson.title;
   return [`# Урок ${p.lesson.number}. ${title}`,`**${p.lesson.subject} · ${p.lesson.grade} · ${p.lesson.lessonType} · ${p.lesson.durationMinutes} мин · ${p.lesson.quarter} четверть · ${p.lesson.week} неделя**`,p.goal.content,p.objectives.content,p.plannedResults.title,p.plannedResults.table,p.keyConcepts.title,p.keyConcepts.table,p.prerequisites.title,p.prerequisites.content,'## Ход урока',...p.lessonStages.map(s => `${s.content}\n\n*${s.durationMinutes} мин*`),p.lessonContent.title,p.lessonContent.content,p.homework.content].map(normalizeMarkdown).join('\n\n');
 }

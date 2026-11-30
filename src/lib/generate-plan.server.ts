@@ -1,4 +1,4 @@
-import { lessons } from './lesson-data';
+import { getLessons } from './lesson-data';
 import { stagesByType, validateLessonPlan, type Plan } from './lesson-plan';
 import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.server';
 import { createLessonGateway } from './lesson-gateway.server';
@@ -6,13 +6,14 @@ import { buildLessonContext, checkAgainstContext, makeDigest } from './lesson-co
 import { loadDigests, saveDigest } from './lesson-digests.server';
 import { SCENARIO_RULES, validateScenario } from './scenario-rules.server';
 
-export async function generatePlan(lessonNumber: number): Promise<Plan> {
+export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс'): Promise<Plan> {
+  const lessons = getLessons(subject, grade);
   const lesson = lessons.find(l => l.lessonNumber === lessonNumber);
   if (!lesson) throw new Error('Урок не найден');
   const index = lessons.indexOf(lesson);
   const seriesNumbers = lessons.filter(l => l.unitTopic === lesson.unitTopic && l.lessonNumber < lesson.lessonNumber).map(l => l.lessonNumber);
-  const digests = await loadDigests(seriesNumbers);
-  const context = {currentDate: new Date().toISOString().slice(0,10), subject:'Математика', grade:'6 класс', lesson, previousLesson:lessons[index-1] ?? null, previousLesson2:lessons[index-2] ?? null, nextLesson:lessons[index+1] ?? null, nextLesson2:lessons[index+2] ?? null, ...buildLessonContext(lesson, digests)};
+  const digests = await loadDigests(seriesNumbers, subject, grade);
+  const context = {currentDate: new Date().toISOString().slice(0,10), subject, grade, lesson, previousLesson:lessons[index-1] ?? null, previousLesson2:lessons[index-2] ?? null, nextLesson:lessons[index+1] ?? null, nextLesson2:lessons[index+2] ?? null, ...buildLessonContext(lesson, digests)};
   const apiKey = process.env['PENROUTER_API_KEY'];
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
   const stageSpec = stagesByType[lesson.lessonType];
@@ -31,10 +32,10 @@ export async function generatePlan(lessonNumber: number): Promise<Plan> {
       plan = parsed.plans?.[0] ?? parsed;
     }
     catch (error) { const pos = Number(String(error).match(/position (\d+)/)?.[1]); console.warn('Invalid response', attempt, raw.length, String(error), Number.isFinite(pos) ? cleaned.slice(Math.max(0,pos-50),pos+50) : ''); correction = 'Ответ не был корректным JSON или оборвался. Все обратные слэши в LaTeX должны быть удвоены для корректного JSON. Верни один законченный объект.'; continue; }
-    if (plan && typeof plan === 'object') plan.lesson = {...(plan.lesson ?? {}), subject:'Математика', grade:'6 класс', quarter:lesson.quarter, week:lesson.week} as Plan['lesson'];
+    if (plan && typeof plan === 'object') plan.lesson = {...(plan.lesson ?? {}), subject, grade, quarter:lesson.quarter, week:lesson.week} as Plan['lesson'];
     if (plan && typeof plan === 'object') plan = JSON.parse(JSON.stringify(plan, (_k, v) => typeof v === 'string' ? v.replace(/^ {2,}(?=\d+\.\s|\*\*)/gm, '').replace(/²/g, '^2').replace(/³/g, '^3') : v)) as Plan;
     const errors = [...validateLessonPlan(plan,lesson), ...checkAgainstContext(plan, lesson, digests), ...validateScenario(plan)];
-    if (errors.length === 0) { await saveDigest(makeDigest(plan, lesson.lessonNumber)); return plan; }
+    if (errors.length === 0) { await saveDigest(makeDigest(plan, lesson.lessonNumber), subject, grade); return plan; }
     console.warn('Validation', attempt, errors);
     correction = `Исправь ошибки предыдущей генерации: ${errors.join('; ')}. Повтори генерацию целиком.`;
   }

@@ -1,4 +1,4 @@
-import { lessons, type Lesson } from './lesson-data';
+import { getLessons, type Lesson } from './lesson-data';
 import type { Plan } from './lesson-plan';
 
 export type PlanDigest = { lessonNumber: number; tasks: string[]; signatures: string[] };
@@ -14,7 +14,16 @@ const conceptGates: { pattern: RegExp; from: number; label: string }[] = [
   { pattern: /модул\S* числа/i, from: 101, label: 'модуль числа' },
 ];
 
+function gatesFor(lesson: Lesson) {
+  if (lesson.subject === 'Математика' && lesson.grade === '6 класс') return conceptGates.filter(g => lesson.lessonNumber < g.from);
+  const course = getLessons(lesson.subject, lesson.grade);
+  const prior = [...getLessons('Математика', '6 класс'), ...[7, 8].filter(g => g < Number.parseInt(lesson.grade, 10)).flatMap(g => getLessons('Алгебра', `${g} класс`))];
+  const known = new Set([...prior, ...course.filter(l => l.lessonNumber <= lesson.lessonNumber)].flatMap(l => [...l.keyConcepts, ...l.newConcepts]).map(c => c.toLocaleLowerCase('ru')));
+  return [...new Set(course.filter(l => l.lessonNumber > lesson.lessonNumber).flatMap(l => l.newConcepts))].filter(c => !known.has(c.toLocaleLowerCase('ru'))).map(label => ({ label, pattern: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }));
+}
+
 export function buildLessonContext(lesson: Lesson, digests: PlanDigest[]) {
+  const lessons = getLessons(lesson.subject, lesson.grade);
   const idx = lessons.indexOf(lesson);
   const series = lessons.filter(l => l.unitTopic === lesson.unitTopic && l.lessonType !== 'урок контроля');
   const seriesIndex = series.findIndex(l => l.lessonNumber === lesson.lessonNumber);
@@ -24,7 +33,7 @@ export function buildLessonContext(lesson: Lesson, digests: PlanDigest[]) {
   return {
     passedLessons: passed.map(l => `${l.lessonNumber}. ${l.lessonTopic} (${l.lessonType})`),
     futureLessonsForbidden: lessons.slice(idx + 1, idx + 16).map(l => `${l.lessonNumber}. ${l.lessonTopic}`),
-    forbiddenConcepts: conceptGates.filter(g => lesson.lessonNumber < g.from).map(g => g.label),
+    forbiddenConcepts: gatesFor(lesson).map(g => g.label),
     seriesPosition: seriesIndex >= 0 ? `урок ${seriesIndex + 1} из ${series.length} по теме «${lesson.unitTopic}»` : null,
     seriesLessons: series.map(brief),
     sectionLessons,
@@ -52,7 +61,7 @@ export function makeDigest(plan: Plan, lessonNumber: number): PlanDigest {
 export function checkAgainstContext(plan: Plan, lesson: Lesson, digests: PlanDigest[]): string[] {
   const errors: string[] = [];
   const all = JSON.stringify(plan);
-  for (const g of conceptGates) if (lesson.lessonNumber < g.from && g.pattern.test(all)) errors.push(`Используется ещё не изученное понятие: ${g.label}`);
+  for (const g of gatesFor(lesson)) if (g.pattern.test(all)) errors.push(`Используется ещё не изученное понятие: ${g.label}`);
   const body = [plan.lessonContent?.content ?? '', ...(plan.lessonStages ?? []).map(s => s.content)].join('\n');
   if (/^ {2,}(?:\d+\.\s|\*\*)/m.test(body)) errors.push('Нумерованные списки и подзаголовки вариантов не должны иметь отступа (вложенные списки ломаются)');
   const tableRows = (plan.plannedResults?.table ?? '').split('\n').filter(l => /^\s*\|/.test(l));
