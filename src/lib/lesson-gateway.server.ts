@@ -1,5 +1,5 @@
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const MODEL = 'deepseek/deepseek-chat';
+const MODEL = 'openai/gpt-5.6-luna';
 
 type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>; error?: { message?: string }; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
 
