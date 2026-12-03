@@ -21,3 +21,6 @@
 - Put all generated teaching tasks and student actions in stage scenarios and distribute unique legacy supplements on conversion; this keeps the editable document free of a repeated task appendix.
 - Flush all mounted editable fields into the current model before exports and persist pending drafts on pagehide; this preserves active edits independently of autosave timing.
 - Parse stage Markdown through stage-parts and retain teacher scenario, student actions, materials and result as separate editor fields; render both views and exports from those current fields so mode switches preserve edits.
+- Stages carry no "Результат этапа" block in generation, editor, card or exports; outcomes live only in the lesson-level planned results, per the user's methodology.
+- Use free mode (generateFreeLessonPlan, source_mode "free") when no reference exists for the subject/grade; it validates structure against stagesByType with a pseudo lesson and stores freeInput on the EditorPlan so stage regeneration reuses it.
+- LESSON_PLAN_SYSTEM_PROMPT mirrors the uploaded «Промпты_план_урока_1.docx», with homework kept in homework.content because the UI embeds it into the final stage.

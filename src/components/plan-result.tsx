@@ -50,7 +50,7 @@ function ResultSection({ id, title, children }: { id: string; title: string; chi
 }
 
 function StageView({ stage }: { stage: Plan['lessonStages'][number] }) {
-  const parts = stage.content.split(/\*\*(Деятельность учителя|Деятельность учащихся|Результат этапа):?\*\*/i);
+  const parts = stage.content.split(/\*\*(Деятельность учителя|Деятельность учащихся|Материалы|Результат этапа):?\*\*/i);
   const heading = parts[0]?.match(/^\s*###\s*(.+?)(?:\n|$)/)?.[1] ?? '';
   const extract = (label: string) => {
     const index = parts.findIndex(part => part.toLocaleLowerCase('ru') === label.toLocaleLowerCase('ru'));
@@ -62,7 +62,6 @@ function StageView({ stage }: { stage: Plan['lessonStages'][number] }) {
       <div><h4>Деятельность учителя</h4><RichText>{extract('Деятельность учителя')}</RichText></div>
       <div><h4>Деятельность учащихся</h4><RichText>{extract('Деятельность учащихся')}</RichText></div>
     </div>
-    <div className="result-outcome"><h4>Результат этапа</h4><RichText>{extract('Результат этапа')}</RichText></div>
   </div>;
 }
 

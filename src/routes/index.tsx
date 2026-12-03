@@ -14,7 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { findLesson, lessonPlanId, subjects, grades, referenceAvailability, rankLessonsByCurrentDate, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
 import { planToEditor, toEditorPlan, editorToMarkdown, editorToCardPlan, validateDraft, type EditorPlan } from '@/lib/plan-model';
 import { createAutosave, loadDraft, lastOpenedId, forgetLastOpened, type SaveStatus } from '@/lib/plan-storage';
-import { generateLessonPlan } from '@/lib/generate-plan.functions';
+import { generateLessonPlan, generateFreeLessonPlan } from '@/lib/generate-plan.functions';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+
+const FREE_TYPES = ['урок открытия нового знания', 'урок закрепления знаний', 'урок применения знаний', 'урок контроля'];
 import logoMark from '@/assets/logo-book-steps.png';
 
 export const Route = createFileRoute('/')({
@@ -70,6 +74,10 @@ function Index() {
   const [regenerating,setRegenerating]=useState(false);
   const [previousStages,setPreviousStages]=useState<EditorPlan['stages']>();
   const [hasDraft,setHasDraft]=useState(false);
+  const [freeTopic,setFreeTopic]=useState('');
+  const [freeType,setFreeType]=useState('auto');
+  const [freeGoal,setFreeGoal]=useState('');
+  const [freeNotes,setFreeNotes]=useState('');
   const autosave=useMemo(()=>createAutosave(setSaveStatus),[]);
   const fileRef=useRef<HTMLInputElement>(null);
   const ranked=useMemo(()=>rankLessonsByCurrentDate(new Date(),grade,subject),[grade,subject]);
@@ -82,8 +90,20 @@ function Index() {
   useEffect(()=>{ const id=lastOpenedId(); const draft=id ? loadDraft(id) : null; if (draft) openPlan(draft); },[]);
   useEffect(() => { window.addEventListener('pagehide', autosave.flush); return () => window.removeEventListener('pagehide', autosave.flush); }, [autosave]);
   useEffect(()=>{ setHasDraft(Boolean(selected && loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)))); },[selected,plan,subject,grade]);
+  function freeInputNow(): NonNullable<EditorPlan['freeInput']> {
+    return { subject, grade, topic: freeTopic.trim(), ...(freeType !== 'auto' ? { lessonType: freeType } : {}), ...(freeGoal.trim() ? { goal: freeGoal.trim() } : {}), ...(freeNotes.trim() ? { notes: freeNotes.trim() } : {}) };
+  }
+  async function createFreePlan() {
+    if (available || loading || freeTopic.trim().length < 3) return;
+    const input = freeInputNow();
+    setLoading(true);setError(false);openPlan(undefined);
+    try { const result=await generateFreeLessonPlan({data:input}); openPlan({...planToEditor(result), id:`free-${Date.now()}`, freeInput:input},true); }
+    catch (e) { console.error(e);setError(true); }
+    finally {setLoading(false); }
+  }
   async function createPlan() {
-    if (!selected || !available || loading) return;
+    if (!available) return createFreePlan();
+    if (!selected || loading) return;
     setLoading(true);setError(false);openPlan(undefined);
     try { const result=await generateLessonPlan({data:{subject,grade,lessonNumber:selected.lessonNumber}});openPlan(planToEditor(result),true); }
     catch (e) { console.error(e);setError(true); }
@@ -93,7 +113,7 @@ function Index() {
     const current=planRef.current; if (!current || regenerating) return;
     setRegenerating(true);
     try {
-      const result=await generateLessonPlan({data:{subject:current.header.subject,grade:current.header.grade,lessonNumber:current.lessonNumber}});
+      const result=current.freeInput ? await generateFreeLessonPlan({data:current.freeInput}) : await generateLessonPlan({data:{subject:current.header.subject,grade:current.header.grade,lessonNumber:current.lessonNumber}});
       const fresh=planToEditor(result);
       setPreviousStages(planRef.current?.stages);
       update(p=>({...p, stages:fresh.stages, source: p.source ? {...p.source, lessonStages:result.lessonStages} : result}));
@@ -126,17 +146,23 @@ function Index() {
         <div className="grid gap-5 md:grid-cols-[1fr_0.7fr_1.65fr]">
           <div><label className="mb-2 block text-sm font-semibold">Предмет</label><Select value={subject} onValueChange={v=>{setSubject(v);setSelected(undefined);setError(false);}}><SelectTrigger className="h-12 bg-card"><SelectValue /></SelectTrigger><SelectContent className="max-h-80">{subjects.map(s=><SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div><label className="mb-2 block text-sm font-semibold">Класс</label><Select value={grade} onValueChange={v=>{setGrade(v);setSelected(undefined);setError(false);}}><SelectTrigger className="h-12 bg-card"><SelectValue /></SelectTrigger><SelectContent>{grades.map(g=><SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent></Select></div>
-          <div><label className="mb-2 block text-sm font-semibold">Тема урока</label>{available ? <TopicPicker value={selected} onChange={l=>{setSelected(l);setError(false);}} ranked={ranked}/> : <div className="flex h-12 items-center rounded-md border bg-muted px-4 text-sm text-muted-foreground">Справочник пока не подключён</div>}</div>
+          <div><label className="mb-2 block text-sm font-semibold">Тема урока</label>{available ? <TopicPicker value={selected} onChange={l=>{setSelected(l);setError(false);}} ranked={ranked}/> : <Input id="free-topic" aria-label="Тема урока" value={freeTopic} onChange={e=>{setFreeTopic(e.target.value);setError(false);}} placeholder="Введите тему урока" maxLength={300} className="h-12 bg-card" />}</div>
         </div>
-        {!available && <p className="mt-5 text-sm text-muted-foreground">{subject !== 'Математика' ? 'Для выбранного предмета справочник пока не подключён.' : 'Для этой комбинации предмета и класса тематический справочник пока не подключён.'}</p>}
+        {!available && <div className="mt-5"><p className="text-sm text-muted-foreground">Справочник для этого предмета и класса пока не подключён — опишите урок сами. Тема обязательна, остальное можно не заполнять.</p>
+          <div className="mt-5 grid gap-5 md:grid-cols-[0.8fr_1.6fr]">
+            <div><label className="mb-2 block text-sm font-semibold">Тип урока</label><Select value={freeType} onValueChange={setFreeType}><SelectTrigger className="h-12 bg-card" aria-label="Тип урока"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Определить автоматически</SelectItem>{FREE_TYPES.map(t=><SelectItem key={t} value={t}>{t.charAt(0).toUpperCase()+t.slice(1)}</SelectItem>)}</SelectContent></Select></div>
+            <div><label htmlFor="free-goal" className="mb-2 block text-sm font-semibold">Цель урока <span className="font-normal text-muted-foreground">— необязательно</span></label><Input id="free-goal" value={freeGoal} onChange={e=>setFreeGoal(e.target.value)} placeholder="Например: научить находить периметр прямоугольника" maxLength={1000} className="h-12 bg-card" /></div>
+          </div>
+          <div className="mt-5"><label htmlFor="free-notes" className="mb-2 block text-sm font-semibold">Что учесть <span className="font-normal text-muted-foreground">— необязательно</span></label><Textarea id="free-notes" value={freeNotes} onChange={e=>setFreeNotes(e.target.value)} placeholder="Учебник, что уже изучено, понятия, формы работы" maxLength={3000} rows={3} className="bg-card" /></div>
+        </div>}
         {available && selected && <div className="mt-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span className="rounded bg-secondary px-2 py-1 font-semibold text-secondary-foreground">Урок {selected.lessonNumber}</span><span>{selected.lessonType}</span><span aria-hidden="true">·</span><span>{selected.quarter} четверть, {selected.week} неделя</span></div>}
-        <div className="mt-8 flex flex-wrap items-center gap-5"><Button size="lg" disabled={!available || !selected} onClick={createPlan} className="h-12 px-6"><Sparkles size={17}/>Сформировать план урока</Button>{hasDraft && selected && <Button size="lg" variant="outline" className="h-12" onClick={()=>{const d=loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)); if (d) openPlan(d);}}><FolderOpen size={17}/>Открыть сохранённый план</Button>}<Button size="lg" variant="ghost" className="h-12" onClick={()=>fileRef.current?.click()}><FolderOpen size={17}/>Открыть файл плана</Button><input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; if (f) void openFile(f); e.target.value='';}}/><span className="text-sm text-muted-foreground">{selected ? `${selected.hours*45} минут · ${subject} · ${grade}` : 'Выберите предмет, класс и тему урока.'}</span></div>
+        <div className="mt-8 flex flex-wrap items-center gap-5"><Button size="lg" disabled={available ? !selected : freeTopic.trim().length < 3} onClick={createPlan} className="h-12 px-6"><Sparkles size={17}/>Сформировать план урока</Button>{hasDraft && selected && <Button size="lg" variant="outline" className="h-12" onClick={()=>{const d=loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)); if (d) openPlan(d);}}><FolderOpen size={17}/>Открыть сохранённый план</Button>}<Button size="lg" variant="ghost" className="h-12" onClick={()=>fileRef.current?.click()}><FolderOpen size={17}/>Открыть файл плана</Button><input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; if (f) void openFile(f); e.target.value='';}}/><span className="text-sm text-muted-foreground">{!available ? `45 минут · ${subject} · ${grade}` : selected ? `${selected.hours*45} минут · ${subject} · ${grade}` : 'Выберите предмет, класс и тему урока.'}</span></div>
         {error && <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-destructive">Не удалось сформировать план. Попробуйте ещё раз.<Button variant="outline" size="sm" onClick={createPlan}>Повторить</Button></div>}
       </section>
        {available && !ranked.isVacation && <section className="mt-10"><div className="mb-5 flex items-center justify-between gap-4"><div><h2 className="font-display text-xl font-bold">Актуально по плану</h2><p className="mt-1 text-sm text-muted-foreground">Темы текущей учебной недели</p></div><span className="text-xs text-muted-foreground">{ranked.current.length} уроков</span></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ranked.current.map(l=><Button key={l.lessonNumber} variant="outline" onClick={()=>setSelected(l)} className={`h-auto min-h-28 w-full items-start justify-start whitespace-normal border bg-card p-5 text-left shadow-none transition-colors hover:border-primary/40 ${selected?.lessonNumber===l.lessonNumber ? 'border-primary bg-secondary' : ''}`}><div className="flex w-full flex-col items-start gap-2"><span className="text-xs font-semibold text-primary">УРОК {l.lessonNumber} <span className="text-muted-foreground">· {l.week} НЕДЕЛЯ</span></span><span className="line-clamp-2 text-sm font-semibold leading-relaxed text-foreground">{lessonDisplayTitle(l)}</span></div></Button>)}</div></section>}
     </main>}
      {loading && <main className="work-surface px-5 py-12 md:px-9">
-       <div className="mb-8"><div className="flex items-center gap-3 text-primary"><Sparkles className="shrink-0 motion-safe:animate-pulse"/><h1 className="font-display text-xl font-bold">Формируем план урока…</h1></div><p className="mt-2 text-sm text-muted-foreground">Урок {selected?.lessonNumber} · {selected ? lessonDisplayTitle(selected) : ''}</p></div>
+       <div className="mb-8"><div className="flex items-center gap-3 text-primary"><Sparkles className="shrink-0 motion-safe:animate-pulse"/><h1 className="font-display text-xl font-bold">Формируем план урока…</h1></div><p className="mt-2 text-sm text-muted-foreground">{available && selected ? `Урок ${selected.lessonNumber} · ${lessonDisplayTitle(selected)}` : freeTopic}</p></div>
        <div className="mb-10 max-w-xl border-y border-border py-5" aria-label="Состояние формирования плана">
          <div className="flex items-center gap-3 py-2 text-sm text-foreground"><CheckCircle2 className="size-5 shrink-0 text-primary" aria-hidden="true"/><span>Тема урока выбрана</span></div>
          <div className="flex items-center gap-3 py-2 text-sm font-medium text-foreground" role="status" aria-live="polite"><LoaderCircle className="size-5 shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true"/><span>Составляем план и задания</span></div>

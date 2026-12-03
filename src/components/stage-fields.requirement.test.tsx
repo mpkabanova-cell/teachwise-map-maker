@@ -19,13 +19,13 @@ describe('В обоих режимах каждый этап содержит д
     render(<PlanEditor plan={planToEditor(plan)} update={() => {}} onRegenerate={() => {}} regenerating={false} canUndoRegenerate={false} onUndoRegenerate={() => {}} />);
     expect(screen.getByLabelText('Действия учеников этапа 1').textContent).toBe('Сравнивают два числа в парах.');
     expect(screen.getByLabelText('Материалы этапа 1').textContent).toBe('Рабочий лист для каждой пары.');
-    expect(screen.getByLabelText('Результат этапа 1').textContent).toBe('Объясняют порядок чисел на прямой.');
+    expect(screen.queryByLabelText('Результат этапа 1')).toBeNull();
     expect(screen.getByLabelText('Сценарий этапа 1').textContent).toBe('Покажите числовую прямую.');
   });
   it('Учитель видит отдельные поля этапа в технологической карте', () => {
     render(<TechCard plan={plan} />);
     expect(screen.getByText('Сравнивают два числа в парах.', { exact: true })).toBeDefined();
     expect(screen.getByText('Рабочий лист для каждой пары.', { exact: true })).toBeDefined();
-    expect(screen.getByText('Объясняют порядок чисел на прямой.', { exact: true })).toBeDefined();
+    expect(screen.queryByText('Объясняют порядок чисел на прямой.', { exact: true })).toBeNull();
   });
 });

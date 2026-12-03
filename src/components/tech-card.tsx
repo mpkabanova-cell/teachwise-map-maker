@@ -43,10 +43,10 @@ export function TechCard({ plan, forExport = false }: { plan: Plan; forExport?: 
       <Row label="Длительность">{plan.lesson.durationMinutes} мин</Row>
     </tbody></table>
     <div className="tc-scroll"><table className="tc-stages">
-      <thead><tr><th>Этап урока, время</th><th>Деятельность учителя</th><th>Деятельность обучающихся</th><th>Материалы</th><th>Планируемый результат этапа</th></tr></thead>
+      <thead><tr><th>Этап урока, время</th><th>Деятельность учителя</th><th>Деятельность обучающихся</th><th>Материалы</th></tr></thead>
       <tbody>{plan.lessonStages.map((s, i) => { const p = stageParts(s.content); return <tr key={s.id || i}>
         <td><strong>{p.title || `Этап ${i + 1}`}</strong><div className="tc-min">{s.durationMinutes} мин</div><T>{p.goal}</T></td>
-        <td><T>{p.teacher}</T>{i === plan.lessonStages.length - 1 && <><strong>Домашнее задание</strong><T>{withoutTitle(plan.homework.content, 'Домашнее задание')}</T></>}</td><td><T>{p.students}</T></td><td><T>{p.materials || '—'}</T></td><td><T>{p.result}</T></td>
+        <td><T>{p.teacher}</T>{i === plan.lessonStages.length - 1 && <><strong>Домашнее задание</strong><T>{withoutTitle(plan.homework.content, 'Домашнее задание')}</T></>}</td><td><T>{p.students}</T></td><td><T>{p.materials || '—'}</T></td>
       </tr>; })}</tbody>
     </table></div>
     <h2>Приложение. Содержание учебного материала</h2>

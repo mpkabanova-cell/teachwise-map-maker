@@ -80,9 +80,9 @@ export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRe
             <div className="mt-1 text-sm"><span className="font-semibold">Цель этапа: </span><Editable as="span" label={`Цель этапа ${i + 1}`} placeholder="Укажите цель этапа" value={s.goal} onChange={v => setStage(s.id, { goal: v })} className="result-rich rich-inline" /></div>
             <h4 className="mt-3 text-sm font-semibold">Действия учителя</h4>
             <Editable label={`Сценарий этапа ${i + 1}`} value={s.scenario} onChange={v => setStage(s.id, { scenario: v })} className="result-rich mt-1 text-sm leading-relaxed" />
-            {(['students', 'materials', 'result'] as const).map((field, k) => <div key={field} className="mt-3 text-sm">
-              <h4 className="font-semibold">{['Действия учеников', 'Материалы', 'Результат этапа'][k]}</h4>
-              <Editable label={`${['Действия учеников этапа', 'Материалы этапа', 'Результат этапа'][k]} ${i + 1}`} value={s[field] ?? ''} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich mt-1 leading-relaxed" />
+            {(['students', 'materials'] as const).map((field, k) => <div key={field} className="mt-3 text-sm">
+              <h4 className="font-semibold">{['Действия учеников', 'Материалы'][k]}</h4>
+              <Editable label={`${['Действия учеников этапа', 'Материалы этапа'][k]} ${i + 1}`} value={s[field] ?? ''} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich mt-1 leading-relaxed" />
             </div>)}
             {i === plan.stages.length - 1 && <div id="block-homework" className="mt-4 text-sm">
               <Editable as="h4" label="Заголовок домашнего задания" singleLine value={plan.labels.homework} onChange={setL('homework')} className="mb-1 font-semibold" />
