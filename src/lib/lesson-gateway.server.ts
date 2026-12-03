@@ -1,7 +1,7 @@
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const MODEL = 'anthropic/claude-sonnet-4.5';
+const MODEL = 'deepseek/deepseek-chat';
 
-type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>; error?: { message?: string } };
+type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>; error?: { message?: string }; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
 
 export function createLessonGateway(apiKey: string) {
   return {
@@ -9,7 +9,7 @@ export function createLessonGateway(apiKey: string) {
       const response = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, stream: true, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        body: JSON.stringify({ model: MODEL, stream: true, usage: { include: true }, max_tokens: 8000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { message?: string }; message?: string } | null;
@@ -25,6 +25,7 @@ export function createLessonGateway(apiKey: string) {
         const payload = frame.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
         if (!payload || payload === '[DONE]') return;
         const chunk = JSON.parse(payload) as Chunk;
+        if (chunk.usage) console.info('LLM usage', MODEL, JSON.stringify(chunk.usage));
         if (chunk.error) throw new Error(chunk.error.message ?? 'Ошибка генерации');
         for (const choice of chunk.choices ?? []) {
           if (choice.delta?.refusal || choice.finish_reason === 'content_filter') denied = true;
