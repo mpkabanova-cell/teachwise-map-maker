@@ -8,9 +8,8 @@
 - Namespace algebra digest numeric storage keys by grade using grade × 1000 + lesson number and retain legacy mathematics keys; this isolates course histories without changing the existing digest schema.
 - Keep the full approved methodology prompt and AI request in server-only modules; this protects the prompt/key and lets server-side validation reject malformed plans.
 - Use the same-origin streaming TanStack Start route for lesson generation and regeneration; heartbeat frames keep long validations connected while only complete server-validated plans reach teachers.
-- Rank lessons from the configurable academic calendar without filtering any lesson out; teachers retain access to the complete syllabus.
-- Count actual Monday–Friday teaching dates outside inclusive vacation ranges, with the first-grade break scoped to grade 1; this keeps partial holiday weeks and subject lesson load accurate.
-- Use the server-held PENROUTER_API_KEY with OpenRouter GPT-5.6 Luna (openai/gpt-5.6-luna) for streamed one-shot lesson generation and reject any plan whose stage durations do not total exactly 45 minutes; this protects the key and prevents invalid plans from reaching teachers.
+- Rank lessons by the academic calendar (Mon–Fri teaching dates outside inclusive vacations, grade-1 break only for grade 1) without filtering any out; teachers keep the full syllabus and accurate lesson load.
+- Use the server-held PENROUTER_API_KEY with OpenRouter GPT-5.6 Luna (openai/gpt-5.6-luna) for streamed one-shot lesson generation and reject any plan whose stage durations do not total exactly the teacher's chosen duration (LESSON_DURATIONS; stage schemas scaled by scaleStageMinutes); this protects the key and prevents invalid plans from reaching teachers.
 - Derive control-work display titles from the reference section without changing lessonTopic; this preserves exact source matching while making titles meaningful in the UI and downloads.
 - Pass the full passed-lesson list, forbidden future concepts, series position and digests of earlier series plans (stored server-only in lesson_plan_digests) to generation, and reject plans failing the context checks; this prevents repeated tasks and knowledge from later lessons.
 - Build the technological lesson card (form 1 of the uploaded «Положение о ТКУ») client-side from the already validated plan, without a second AI request, and export it as a Word-compatible HTML .doc with MathML formulas; this keeps the card consistent with the checked plan and costs no extra generation.
@@ -24,5 +23,7 @@
 - Stages carry no "Результат этапа" block in generation, editor, card or exports; outcomes live only in the lesson-level planned results, per the user's methodology.
 - Use free mode (generateFreeLessonPlan, source_mode "free") when no reference exists for the subject/grade; it validates structure against stagesByType with a pseudo lesson and stores freeInput on the EditorPlan so stage regeneration reuses it.
 - LESSON_PLAN_SYSTEM_PROMPT mirrors the uploaded «Промпты_план_урока_1.docx», so homework is written inside the final stage's teacher activity and homework.content stays empty; the separate homework block shows only for older plans that have it.
-- Take colors, Onest typography, radii and spacing from the Figma «СберУм АП» design tokens (--ds-* in src/styles.css, mapped onto shadcn tokens); this keeps the UI matching the approved mockup without invented styles.
-- Show mockup features the service lacks (materials creation, lesson recording upload, AI assistant) as disabled controls marked «Скоро»; the user chose to keep the mockup layout without fake functionality.
+- Take colors, Onest type, radii and spacing from the Figma «СберУм АП» tokens (--ds-* in src/styles.css); this keeps the UI matching the mockup.
+- Show mockup features the service lacks as disabled controls with a «Скоро» tooltip only; the user requires a 1:1 mockup without fake functionality.
+- Keep «Мои уроки» (class = parallel + «А», lessons, last class) in browser storage via my-lessons.ts, beside the drafts; older drafts register on load.
+- Map the mockup's lesson types onto stagesByType keys (lesson-types.ts); reference lessons keep their type, an unmapped choice goes to free generation as a note.

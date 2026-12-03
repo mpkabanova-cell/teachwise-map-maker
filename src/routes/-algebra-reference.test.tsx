@@ -1,40 +1,61 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Route } from './index';
 import { requestLessonPlan } from '@/lib/generation-api';
 
 vi.mock('@/lib/generation-api', () => ({ requestLessonPlan: vi.fn(() => new Promise(() => {})) }));
-// Browser APIs used by the real selection controls, absent from jsdom.
-
 globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 HTMLElement.prototype.scrollIntoView = () => {};
-HTMLElement.prototype.hasPointerCapture = () => false;
-HTMLElement.prototype.setPointerCapture = () => {};
-HTMLElement.prototype.releasePointerCapture = () => {};
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); });
 
+async function openDialog() {
+  const Component = Route.options.component;
+  if (!Component) throw new Error('Страница не определена');
+  render(createElement(Component));
+  return screen.findByRole('dialog', { name: 'Создание урока' });
+}
+async function choose(dialog: HTMLElement, label: string, option: string) {
+  fireEvent.click(within(dialog).getByRole('combobox', { name: label }));
+  fireEvent.click(await within(dialog).findByRole('option', { name: option }));
+}
+
 describe('Учитель может выбрать урок алгебры для 7–9 классов и сформировать план', () => {
   for (const grade of [7, 8, 9]) {
-    it(`Учитель выбирает алгебру ${grade} класса, видит 102 урока и отправляет выбранный урок своего класса`, async () => {
-      const Component = Route.options.component;
-      if (!Component) throw new Error('Страница не определена');
-      render(createElement(Component));
-      const selectors = screen.getAllByRole('combobox');
-      const subject = selectors[0]; const classSelect = selectors[1];
-      if (!subject || !classSelect) throw new Error('Нет выбора предмета и класса');
-      fireEvent.keyDown(subject, { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('option', { name: 'Алгебра' }));
-      fireEvent.keyDown(classSelect, { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('option', { name: `${grade} класс` }));
-      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск урока' }), { target: { value: 'Итоговая' } });
-      const last = await screen.findByText(`Итоговая контрольная работа «Курс алгебры ${grade} класса». Часть 2`, { exact: true });
-      expect(screen.getAllByText('102.', { exact: true }).length).toBeGreaterThan(0);
-      fireEvent.click(last);
-      fireEvent.click(screen.getByRole('button', { name: 'Сформировать план урока' }));
-      await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102 }));
+    it(`Учитель выбирает алгебру ${grade} класса, тему из тематического плана и отправляет её на генерацию`, async () => {
+      const dialog = await openDialog();
+      await choose(dialog, 'Предмет', 'Алгебра');
+      await choose(dialog, 'Параллель', String(grade));
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Итоговая контрольная работа «Курс алгебры' } });
+      fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(`Часть 2.*102\\.`) }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
+      await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102, durationMinutes: 45 }));
+      expect(await screen.findByText('Генерируем цели, задачи и план урока')).toBeDefined();
     });
   }
+});
+
+describe('Создание урока по своей теме', () => {
+  it('Для предмета с тематическим планом своя тема требует выбрать, после какого урока её поставить', async () => {
+    const dialog = await openDialog();
+    await choose(dialog, 'Предмет', 'Алгебра');
+    await choose(dialog, 'Параллель', '8');
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Мой новый прекрасный урок' } });
+    const createButton = within(dialog).getByRole('button', { name: 'Создать урок' });
+    expect((createButton as HTMLButtonElement).disabled).toBe(true);
+    await choose(dialog, 'После какого урока', '1. ' + (await import('@/lib/lesson-data')).lessonDisplayTitle((await import('@/lib/lesson-data')).getLessons('Алгебра', '8 класс')[0]!));
+    expect((createButton as HTMLButtonElement).disabled).toBe(false);
+  });
+  it('Без тематического плана урок генерируется по теме на выбранную длительность', async () => {
+    const dialog = await openDialog();
+    await choose(dialog, 'Предмет', 'Биология');
+    await choose(dialog, 'Параллель', '9');
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Строение клетки' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
+    await choose(dialog, 'Длительность', '90 минут');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
+    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Биология', grade: '9 класс', topic: 'Строение клетки', durationMinutes: 90 }));
+  });
 });

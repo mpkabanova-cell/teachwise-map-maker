@@ -14,13 +14,32 @@ export const stagesByType: Record<string, {names: string[]; minutes: number[]}> 
   'урок систематизации и обобщения': {names: ['Мотивация и постановка цели','Актуализация изученного','Систематизация знаний','Применение знаний в новой ситуации','Самостоятельная работа','Обобщение и самопроверка','Подведение итогов и рефлексия'],minutes:[3,5,8,10,10,6,3]},
   'урок коррекции знаний': {names: ['Мотивация и постановка цели','Анализ результатов','Выявление затруднений','Коррекция ошибок','Самостоятельная работа','Самопроверка и оценка результата','Подведение итогов и рефлексия'],minutes:[3,5,5,12,10,7,3]},
 };
-export function validateLessonPlan(p: Plan, lesson: Lesson, free = false): string[] {
+/** Durations a teacher can choose in «Создание урока». */
+export const LESSON_DURATIONS = [35, 40, 45, 60, 90, 120] as const;
+export const DEFAULT_DURATION = 45;
+/** Scales the 45-minute stage schema to the chosen duration (largest remainder, at least 1 minute per stage); the result always sums to `total`. */
+export function scaleStageMinutes(minutes: number[], total: number): number[] {
+  const base = minutes.reduce((s, m) => s + m, 0);
+  if (!base || total === base) return [...minutes];
+  const raw = minutes.map(m => (m * total) / base);
+  const out = raw.map(r => Math.max(1, Math.floor(r)));
+  let diff = total - out.reduce((s, m) => s + m, 0);
+  const order = raw.map((r, i) => ({ i, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac);
+  for (let k = 0; diff > 0; k = (k + 1) % order.length, diff--) out[order[k]!.i]! += 1;
+  for (let k = 0; diff < 0; k = (k + 1) % order.length) { const i = order[order.length - 1 - k]!.i; if (out[i]! > 1) { out[i]! -= 1; diff++; } }
+  return out;
+}
+export function stageSpecFor(type: string, total = DEFAULT_DURATION): { names: string[]; minutes: number[] } | undefined {
+  const spec = stagesByType[type];
+  return spec && { names: spec.names, minutes: scaleStageMinutes(spec.minutes, total) };
+}
+export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION): string[] {
   const errors: string[] = [];
   if (!p || !p.lesson) return ['Нет структуры плана'];
   if (p.lesson.number !== lesson.lessonNumber || p.lesson.title !== lesson.lessonTopic) errors.push('Номер или тема не совпадает со справочником');
   if (p.lesson.lessonType !== lesson.lessonType) errors.push('Тип урока не совпадает со справочником');
-   if (p.lesson.durationMinutes !== 45) errors.push('Длительность урока должна быть 45 минут');
-  const schema = stagesByType[lesson.lessonType];
+   if (p.lesson.durationMinutes !== duration) errors.push(`Длительность урока должна быть ${duration} минут`);
+  const schema = stageSpecFor(lesson.lessonType, duration);
   if (!schema || !Array.isArray(p.lessonStages) || p.lessonStages.length !== schema.names.length) errors.push('Неверное число этапов');
   else {
     p.lessonStages.forEach((stage,i) => {
@@ -30,7 +49,7 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false): strin
       if (!/^\*\*Цель этапа:\*\*\s*\S/m.test(stage.content ?? '')) errors.push(`Нет цели этапа ${i+1}: строка «**Цель этапа:** …» сразу после заголовка этапа`);
       if (stage.content && (!/^### \d+\.[^\n]+\n\s*(?:\*\*Цель этапа:\*\*[^\n]+\n\s*)?\*\*Деятельность учителя\*\*/m.test(stage.content) || !/^\*\*Деятельность учащихся\*\*/m.test(stage.content) || /[^\n]\s+-\s+(?:Просит|Предлагает|Помогает|Организует|Задаёт|Выделяют|Формулируют|Вычисляют|Раскладывают)\b/.test(stage.content))) errors.push(`Нарушено оформление этапа ${i+1}`);
     });
-     if (p.lessonStages.reduce((sum,stage) => sum+stage.durationMinutes,0) !== 45) errors.push('Сумма времени этапов должна быть ровно 45 минут');
+     if (p.lessonStages.reduce((sum,stage) => sum+stage.durationMinutes,0) !== duration) errors.push(`Сумма времени этапов должна быть ровно ${duration} минут`);
   }
   if (!p.goal?.content?.includes(lesson.goal)) errors.push('Цель не совпадает со справочником');
   if (p.lesson.subject !== lesson.subject || p.lesson.grade !== lesson.grade || Number(p.lesson.quarter) !== lesson.quarter || Number(p.lesson.week) !== lesson.week) errors.push('Метаданные урока не совпадают со справочником');

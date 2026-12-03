@@ -23,7 +23,7 @@ export type EditorPlan = {
   content: Rich;
   homework: Rich;
   /** Teacher's own topic and parameters when the plan was made without a reference (free mode). */
-  freeInput?: { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined };
+  freeInput?: { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined };
   /** Original validated plan: kept for the technological card. */
   source?: Plan;
 };

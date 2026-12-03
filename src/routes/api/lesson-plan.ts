@@ -2,11 +2,14 @@ import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 import { generationStreamResponse } from '@/lib/generation-stream.server';
 import type { GenerationInput } from '@/lib/generation-api';
+import { LESSON_DURATIONS } from '@/lib/lesson-plan';
 
+const duration = z.number().int().refine(v => (LESSON_DURATIONS as readonly number[]).includes(v)).optional();
 const referenceInput = z.object({
   subject: z.string().trim().min(1).max(80),
   grade: z.string().trim().min(1).max(40),
   lessonNumber: z.number().int().min(1).max(170),
+  durationMinutes: duration,
 });
 const freeInput = z.object({
   subject: z.string().trim().min(1).max(80),
@@ -15,6 +18,7 @@ const freeInput = z.object({
   lessonType: z.string().max(80).optional(),
   goal: z.string().trim().max(1000).optional(),
   notes: z.string().trim().max(3000).optional(),
+  durationMinutes: duration,
 });
 
 export const Route = createFileRoute('/api/lesson-plan')({
@@ -26,7 +30,7 @@ export const Route = createFileRoute('/api/lesson-plan')({
       return generationStreamResponse(async () => {
         const { generatePlan, generateFreePlan } = await import('@/lib/generate-plan.server');
         return 'lessonNumber' in input
-          ? generatePlan(input.lessonNumber, input.subject, input.grade)
+          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes)
           : generateFreePlan(input);
       });
     },

@@ -43,3 +43,18 @@ export function createAutosave(onStatus: (s: SaveStatus) => void, delay = 500) {
     retry() { if (pending) this.now(pending); },
   };
 }
+
+/** Immediate write for a plan generated in the background (the shared autosave queue may belong to another lesson). */
+export function saveDraft(plan: EditorPlan): boolean {
+  try { localStorage.setItem(KEY(plan.id), JSON.stringify({ seq: 0, savedAt: Date.now(), plan })); return true; } catch { return false; }
+}
+export function deleteDraft(id: string) {
+  try { localStorage.removeItem(KEY(id)); if (localStorage.getItem(LAST) === id) localStorage.removeItem(LAST); } catch { /* ignore */ }
+}
+export function hasDraft(id: string): boolean {
+  try { return localStorage.getItem(KEY(id)) !== null; } catch { return false; }
+}
+/** Every saved draft id, including ones made before «Мои уроки» existed. */
+export function listDraftIds(): string[] {
+  try { return Object.keys(localStorage).filter(k => k.startsWith('lesson-plan-draft:')).map(k => k.slice('lesson-plan-draft:'.length)); } catch { return []; }
+}

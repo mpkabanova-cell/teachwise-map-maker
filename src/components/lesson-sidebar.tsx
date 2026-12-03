@@ -1,54 +1,71 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Plus, Search } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getLessons, lessonDisplayTitle, subjects, grades, type Lesson } from '@/lib/lesson-data';
+import { ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react';
+import { DsDropdown } from '@/components/ds-controls';
+import { getLessons, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
+import { className as classLabel, myGrades, mySubjects, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
 
 type Props = {
-  subject: string; grade: string; available: boolean;
+  store: MyLessonsStore; subject: string | undefined; grade: string | undefined;
   onSubject: (v: string) => void; onGrade: (v: string) => void;
-  selected: number | undefined; prepared: Set<number>; currentUnit: string | undefined;
-  onPick: (lesson: Lesson) => void; onCreate: () => void;
+  selectedId: string | undefined; isPrepared: (id: string) => boolean; planIdOf: (l: Lesson) => string;
+  onPickReference: (lesson: Lesson) => void; onPickMine: (lesson: MyLesson) => void; onCreate: () => void;
 };
 
-/** «Lessons Wrapper / 2 subject» из макета: предмет, класс, поиск и темы со списками уроков. */
-export function LessonSidebar({ subject, grade, available, onSubject, onGrade, selected, prepared, currentUnit, onPick, onCreate }: Props) {
+const hoursWord = (n: number) => { const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? 'час' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'часа' : 'часов'; };
+type Row = { kind: 'ref'; lesson: Lesson; id: string } | { kind: 'mine'; lesson: MyLesson; id: string };
+
+/** «Lessons Wrapper»: the teacher's lessons of one class and subject, grouped by the thematic plan when it exists. */
+export function LessonSidebar({ store, subject, grade, onSubject, onGrade, selectedId, isPrepared, planIdOf, onPickReference, onPickMine, onCreate }: Props) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const reference = useMemo(() => subject && grade ? getLessons(subject, grade) : [], [subject, grade]);
+  const mine = store.lessons.filter(l => l.subject === subject && l.grade === grade);
+  const custom = mine.filter(l => l.lessonNumber === undefined);
   const units = useMemo(() => {
-    const map = new Map<string, Lesson[]>();
-    for (const l of getLessons(subject, grade)) { const list = map.get(l.unitTopic) ?? []; list.push(l); map.set(l.unitTopic, list); }
-    return [...map.entries()].map(([name, list]) => ({ name, list, hours: list.reduce((s, l) => s + (l.hours || 1), 0) }));
-  }, [subject, grade]);
+    const map = new Map<string, { rows: Row[]; hours: number }>();
+    for (const l of reference) {
+      const unit = map.get(l.unitTopic) ?? { rows: [], hours: 0 };
+      unit.rows.push({ kind: 'ref', lesson: l, id: planIdOf(l) }); unit.hours += l.hours || 1;
+      for (const c of custom.filter(c => c.afterLessonNumber === l.lessonNumber)) unit.rows.push({ kind: 'mine', lesson: c, id: c.id });
+      map.set(l.unitTopic, unit);
+    }
+    return [...map.entries()].map(([name, u]) => ({ name, ...u }));
+  }, [reference, custom, planIdOf]);
+  const grades = myGrades(store); const subjects = grade ? mySubjects(store, grade) : [];
   const q = query.trim().toLocaleLowerCase('ru');
-  const selectedUnit = units.find(u => u.list.some(l => l.lessonNumber === selected))?.name;
-  const isOpen = (name: string) => open[name] ?? (name === (selectedUnit ?? currentUnit ?? units[0]?.name));
+  const titleOf = (r: Row) => r.kind === 'ref' ? lessonDisplayTitle(r.lesson) : r.lesson.title;
+  const match = (r: Row) => !q || titleOf(r).toLocaleLowerCase('ru').includes(q);
+  const selectedUnit = units.find(u => u.rows.some(r => r.id === selectedId))?.name;
+  const isOpen = (name: string) => open[name] ?? name === (selectedUnit ?? units[0]?.name);
+  const card = (r: Row) => <button key={r.id} type="button" onClick={() => r.kind === 'ref' ? onPickReference(r.lesson) : onPickMine(r.lesson)} aria-current={selectedId === r.id ? 'true' : undefined} className="ds-lesson-card">
+    <span className="flex gap-1.5">{r.kind === 'ref' && <span className="shrink-0">{r.lesson.lessonNumber}.</span>}<span className="min-w-0">{titleOf(r)}</span></span>
+    {isPrepared(r.id) && <span className={`ds-lesson-meta ${r.kind === 'ref' ? '' : '!pl-0'}`}>Подготовлен</span>}
+  </button>;
+  const visibleUnits = units.map(u => ({ ...u, rows: u.rows.filter(match) })).filter(u => !q || u.rows.length);
+  const flat = (reference.length ? [] : mine).map(l => ({ kind: 'mine' as const, lesson: l, id: l.id })).filter(match);
+  const nothing = q && (reference.length ? !visibleUnits.length : !flat.length);
+  const dropdowns = (grades.length > 1 || subjects.length > 1) && <div className="flex gap-2">
+    {grades.length > 1 && <DsDropdown className="min-w-0 flex-1" label="Класс" value={grade} options={grades.map(g => ({ value: g, label: classLabel(g) }))} onChange={onGrade} />}
+    {subjects.length > 1 && <DsDropdown className="min-w-0 flex-1" label="Предмет" value={subject} options={subjects.map(s => ({ value: s, label: s }))} onChange={onSubject} />}
+  </div>;
   return <aside className="ds-sidebar" aria-label="Мои уроки">
-    <div className="flex items-center justify-between gap-3 pb-2">
+    <div className="flex items-center justify-between gap-3">
       <h2 className="ds-h4">Мои уроки</h2>
       <button type="button" className="ds-simple-brand" onClick={onCreate}><Plus size={20} aria-hidden />Создать</button>
     </div>
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
-      <Select value={subject} onValueChange={onSubject}><SelectTrigger className="ds-field" aria-label="Предмет"><SelectValue /></SelectTrigger><SelectContent className="max-h-80">{subjects.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
-      <Select value={grade} onValueChange={onGrade}><SelectTrigger className="ds-field" aria-label="Класс"><SelectValue /></SelectTrigger><SelectContent>{grades.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent></Select>
-    </div>
-    {available ? <>
-      <label className="ds-search"><Search size={20} aria-hidden className="shrink-0 text-ds-tertiary" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по теме урока" aria-label="Поиск урока" /></label>
-      <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-        {units.map(u => {
-          const list = q ? u.list.filter(l => `${l.lessonNumber} ${lessonDisplayTitle(l)} ${l.unitTopic}`.toLocaleLowerCase('ru').includes(q)) : u.list;
-          if (q && !list.length) return null;
+    {reference.length > 0 && <label className="ds-search"><Search size={20} aria-hidden className="shrink-0 text-ds-default" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по теме урока" aria-label="Поиск урока" />{query && <button type="button" aria-label="Очистить поиск" onClick={() => setQuery('')} className="shrink-0 text-ds-tertiary"><X size={20} aria-hidden /></button>}</label>}
+    {dropdowns}
+    {nothing ? <div className="ds-empty"><p className="ds-h3">Ничего не найдено</p><p className="text-base leading-6">Попробуйте другой запрос</p></div>
+      : <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
+        {reference.length ? visibleUnits.map(u => {
           const expanded = q ? true : isOpen(u.name);
           return <div key={u.name} className="flex flex-col gap-1">
             <button type="button" className="ds-theme-title" aria-expanded={expanded} onClick={() => setOpen(o => ({ ...o, [u.name]: !expanded }))}>
-              <span className="min-w-0 flex-1 text-left">{u.name} ({u.hours} ч.)</span>{expanded ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}
+              <span className="min-w-0 flex-1 text-left">{u.name} ({u.hours} {hoursWord(u.hours)})</span>{expanded ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}
             </button>
-            {expanded && list.map(l => <button key={l.lessonNumber} type="button" onClick={() => onPick(l)} aria-current={selected === l.lessonNumber ? 'true' : undefined} className="ds-lesson-card">
-              <span className="flex gap-1.5"><span className="shrink-0">{l.lessonNumber}.</span><span className="min-w-0">{lessonDisplayTitle(l)}</span></span>
-              {prepared.has(l.lessonNumber) && <span className="ds-lesson-meta">Подготовлен</span>}
-            </button>)}
+            {expanded && <div className="flex flex-col gap-1 pl-2">{u.rows.map(card)}</div>}
           </div>;
-        })}
-      </div>
-    </> : <p className="ds-body-s text-ds-secondary">Справочник для этого предмета и класса пока не подключён. Опишите урок справа — план составится по вашей теме.</p>}
+        }) : flat.map(card)}
+      </div>}
   </aside>;
 }

@@ -1,176 +1,231 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, CheckCircle2, Circle, FileText, Table2, Clipboard, Download, FileJson, LoaderCircle, Sparkles, FolderOpen, CloudOff, Cloud, Bot } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+import { CreateLessonDialog, type CreateLessonInitial, type CreateLessonRequest } from '@/components/create-lesson-dialog';
+import { plainText } from '@/components/ds-controls';
+import type { DownloadKind } from '@/components/lesson-blocks';
 import { LessonSidebar } from '@/components/lesson-sidebar';
+import { LessonView, type LessonInfo } from '@/components/lesson-view';
 import { PlanEditor } from '@/components/plan-editor';
 import { FormatToolbar } from '@/components/rich-editor';
+import { techCardWordFile } from '@/components/tech-card';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Toaster } from '@/components/ui/sonner';
-import { toast } from 'sonner';
-import { TechCard, techCardWordFile } from '@/components/tech-card';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
-import { findLesson, getLessons, lessonPlanId, referenceAvailability, rankLessonsByCurrentDate, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
-import { planToEditor, toEditorPlan, editorToMarkdown, editorToCardPlan, validateDraft, type EditorPlan } from '@/lib/plan-model';
-import { createAutosave, loadDraft, lastOpenedId, forgetLastOpened, type SaveStatus } from '@/lib/plan-storage';
-import { requestLessonPlan } from '@/lib/generation-api';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-
-const FREE_TYPES = ['урок открытия нового знания', 'урок закрепления знаний', 'урок применения знаний', 'урок контроля'];
+import { requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
+import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
+import { DEFAULT_DURATION } from '@/lib/lesson-plan';
+import { lessonTypeKey } from '@/lib/lesson-types';
+import { loadMyLessons, removeLesson, saveMyLessons, upsertLesson, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
+import { editorToCardPlan, editorToMarkdown, planToEditor, validateDraft, type EditorPlan } from '@/lib/plan-model';
+import { createAutosave, deleteDraft, hasDraft, listDraftIds, loadDraft, saveDraft } from '@/lib/plan-storage';
 import logoMark from '@/assets/logo-book-steps.png';
 
 export const Route = createFileRoute('/')({
-  head: () => ({meta: [
-    {title:'Создать план урока — Урок по плану'},
-    {name:'description',content:'Планы уроков математики для 6 класса и алгебры для 7–9 классов по тематическим справочникам: задания, ход урока и домашняя работа.'},
-    {property:'og:title',content:'Создать план урока — Урок по плану'},
-    {property:'og:description',content:'Выберите тему из тематического планирования и получите содержательный план урока.'},
-    {property:'og:type',content:'website'},
-    {name:'twitter:card',content:'summary_large_image'},
-  ]}),
+  head: () => ({ meta: [
+    { title: 'Мои уроки — Ассистент преподавателя' },
+    { name: 'description', content: 'Создание урока по тематическому плану или своей теме: цель, задачи, результаты, понятия и ход урока.' },
+    { property: 'og:title', content: 'Мои уроки — Ассистент преподавателя' },
+    { property: 'og:description', content: 'Создайте урок и получите цель, задачи и план урока.' },
+    { property: 'og:type', content: 'website' },
+    { name: 'twitter:card', content: 'summary_large_image' },
+  ] }),
   component: Index,
 });
 
-function download(name:string, content:string|Blob, type=''):void {
-  const url=URL.createObjectURL(typeof content==='string' ? new Blob([content],{type}) : content);
-  const anchor=document.createElement('a');anchor.href=url;anchor.download=name;anchor.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+type Active = { id: string; info: LessonInfo; free: boolean };
+
+function download(name: string, content: string | Blob, type = '') {
+  const url = URL.createObjectURL(typeof content === 'string' ? new Blob([content], { type }) : content);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const freeTypeInput = (type: string | undefined) => {
+  if (!type) return {};
+  const key = lessonTypeKey(type) ?? (type.startsWith('урок') ? type : undefined);
+  return key ? { lessonType: key } : { notes: `Тип урока, выбранный учителем: «${type}».` };
+};
+
 function Index() {
-  const [subject,setSubject]=useState('Математика');
-  const [grade,setGrade]=useState('6 класс');
-  const [selected,setSelected]=useState<Lesson>();
-  const [plan,setPlanState]=useState<EditorPlan>();
-  const planRef=useRef<EditorPlan|undefined>(undefined);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState(false);
-  const [copied,setCopied]=useState(false);
-  const [mode,setMode]=useState<'plan'|'card'>('plan');
-  const [saveStatus,setSaveStatus]=useState<SaveStatus>('idle');
-  const [regenerating,setRegenerating]=useState(false);
-  const [previousStages,setPreviousStages]=useState<EditorPlan['stages']>();
-  const [hasDraft,setHasDraft]=useState(false);
-  const [freeTopic,setFreeTopic]=useState('');
-  const [freeType,setFreeType]=useState('auto');
-  const [freeGoal,setFreeGoal]=useState('');
-  const [freeNotes,setFreeNotes]=useState('');
-  const autosave=useMemo(()=>createAutosave(setSaveStatus),[]);
-  const fileRef=useRef<HTMLInputElement>(null);
-  const ranked=useMemo(()=>rankLessonsByCurrentDate(new Date(),grade,subject),[grade,subject]);
-  const available=Boolean(referenceAvailability[subject]?.[grade]);
-  function openPlan(next:EditorPlan|undefined, save=false) {
-    planRef.current=next;setPlanState(next);setPreviousStages(undefined);setMode('plan');
-    if (next) { setSubject(next.header.subject); setGrade(next.header.grade); const ref=findLesson(next.header.subject,next.header.grade,next.lessonNumber); setSelected(ref); if (save) autosave.now(next); else setSaveStatus('saved'); }
-  }
-  const update=(fn:(p:EditorPlan)=>EditorPlan)=>{ if (!planRef.current) return; const next=fn(planRef.current); planRef.current=next; setPlanState(next); autosave.schedule(next); };
-  useEffect(()=>{ const id=lastOpenedId(); const draft=id ? loadDraft(id) : null; if (draft) openPlan(draft); },[]);
+  const [store, setStore] = useState<MyLessonsStore>({ lessons: [] });
+  const [cur, setCur] = useState<{ subject?: string | undefined; grade?: string | undefined }>({});
+  const [active, setActive] = useState<Active>();
+  const [plan, setPlanState] = useState<EditorPlan>();
+  const planRef = useRef<EditorPlan | undefined>(undefined);
+  const [generating, setGenerating] = useState<Set<string>>(new Set());
+  const [failed, setFailed] = useState<Set<string>>(new Set());
+  const requests = useRef(new Map<string, GenerationInput>());
+  const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const [dialog, setDialog] = useState<CreateLessonInitial>();
+  const [regenerating, setRegenerating] = useState(false);
+  const [adapting, setAdapting] = useState(false);
+  const [editorKey, setEditorKey] = useState(0);
+  const [previousStages, setPreviousStages] = useState<EditorPlan['stages']>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [draftTick, setDraftTick] = useState(0);
+  const autosave = useMemo(() => createAutosave(s => { if (s === 'error') toast.error('Не удалось сохранить изменения. Правки на странице не потеряны.'); if (s === 'saved') setDraftTick(t => t + 1); }), []);
+  const activeId = useRef<string | undefined>(undefined);
+
+  const commitStore = useCallback((fn: (s: MyLessonsStore) => MyLessonsStore) => setStore(s => { const next = fn(s); saveMyLessons(next); return next; }), []);
+  const setPlan = (next: EditorPlan | undefined) => { planRef.current = next; setPlanState(next); };
+
+  useEffect(() => {
+    // Register drafts made before «Мои уроки» existed, then open the last class.
+    let s = loadMyLessons();
+    for (const id of listDraftIds()) {
+      if (s.lessons.some(l => l.id === id)) continue;
+      const d = loadDraft(id); if (!d) continue;
+      s = upsertLesson(s, { id, subject: d.header.subject, grade: d.header.grade, title: plainText(d.header.title), lessonNumber: d.freeInput ? undefined : d.lessonNumber || undefined, createdAt: Date.now() });
+    }
+    saveMyLessons(s); setStore(s);
+    const last = s.last ?? (s.lessons.at(-1) && { subject: s.lessons.at(-1)!.subject, grade: s.lessons.at(-1)!.grade });
+    if (last) setCur(last); else setDialog({});
+  }, []);
   useEffect(() => { window.addEventListener('pagehide', autosave.flush); return () => window.removeEventListener('pagehide', autosave.flush); }, [autosave]);
-  useEffect(()=>{ setHasDraft(Boolean(selected && loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)))); },[selected,plan,subject,grade]);
-  const prepared=useMemo(()=>new Set(available ? getLessons(subject,grade).filter(l=>loadDraft(lessonPlanId(subject,grade,l.lessonNumber))).map(l=>l.lessonNumber) : []),[subject,grade,available,plan,hasDraft]);
-  function pickLesson(l:Lesson) { const d=loadDraft(lessonPlanId(subject,grade,l.lessonNumber)); if (d && !loading) { openPlan(d); return; } if (!loading) { openPlan(undefined); setSelected(l); setError(false); } }
-  function freeInputNow(): NonNullable<EditorPlan['freeInput']> {
-    return { subject, grade, topic: freeTopic.trim(), ...(freeType !== 'auto' ? { lessonType: freeType } : {}), ...(freeGoal.trim() ? { goal: freeGoal.trim() } : {}), ...(freeNotes.trim() ? { notes: freeNotes.trim() } : {}) };
+
+  const isPrepared = useCallback((id: string) => hasDraft(id), [draftTick, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const planIdOf = useCallback((l: Lesson) => lessonPlanId(l.subject, l.grade, l.lessonNumber), []);
+
+  function infoOf(p: EditorPlan): LessonInfo {
+    return { title: p.header.title, subject: p.header.subject, grade: p.header.grade, lessonType: p.header.lessonType, durationMinutes: p.header.durationMinutes, goal: p.header.goal };
   }
-  async function createFreePlan() {
-    if (available || loading || freeTopic.trim().length < 3) return;
-    const input = freeInputNow();
-    setLoading(true);setError(false);openPlan(undefined);
-    try { const result=await requestLessonPlan(input); openPlan({...planToEditor(result), id:`free-${Date.now()}`, freeInput:input},true); }
-    catch (e) { console.error(e);setError(true); }
-    finally {setLoading(false); }
+  function show(id: string, info: LessonInfo, free: boolean) {
+    autosave.flush();
+    activeId.current = id; setActive({ id, info, free }); setMode('view'); setPreviousStages(undefined);
+    const d = loadDraft(id); setPlan(d ?? undefined);
+    setCur({ subject: info.subject, grade: info.grade });
   }
-  async function createPlan() {
-    if (!available) return createFreePlan();
-    if (!selected || loading) return;
-    setLoading(true);setError(false);openPlan(undefined);
-    try { const result=await requestLessonPlan({subject,grade,lessonNumber:selected.lessonNumber});openPlan(planToEditor(result),true); }
-    catch (e) { console.error(e);setError(true); }
-    finally {setLoading(false); }
+  async function generate(id: string, input: GenerationInput) {
+    requests.current.set(id, input);
+    setGenerating(g => new Set(g).add(id)); setFailed(f => { const n = new Set(f); n.delete(id); return n; });
+    try {
+      const result = await requestLessonPlan(input);
+      const fresh: EditorPlan = { ...planToEditor(result), id, ...('topic' in input ? { freeInput: input, lessonNumber: 0 } : {}) };
+      if ('topic' in input) fresh.header = { ...fresh.header, title: input.topic };
+      saveDraft(fresh); setDraftTick(t => t + 1);
+      if (activeId.current === id) setPlan(fresh);
+    } catch (e) {
+      console.error(e); setFailed(f => new Set(f).add(id));
+      if (activeId.current !== id) toast.error('Не удалось сгенерировать план одного из уроков');
+    } finally { setGenerating(g => { const n = new Set(g); n.delete(id); return n; }); }
+  }
+  function create(r: CreateLessonRequest) {
+    setDialog(undefined);
+    if (r.lesson) {
+      const l = r.lesson; const id = planIdOf(l);
+      commitStore(s => upsertLesson(s, { id, subject: r.subject, grade: r.grade, title: lessonDisplayTitle(l), lessonNumber: l.lessonNumber, createdAt: Date.now() }));
+      const info: LessonInfo = { title: lessonDisplayTitle(l), subject: r.subject, grade: r.grade, lessonType: l.lessonType, durationMinutes: r.durationMinutes, goal: l.goal };
+      const existing = loadDraft(id);
+      show(id, info, false);
+      if (existing && existing.header.durationMinutes === r.durationMinutes) return;
+      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, durationMinutes: r.durationMinutes });
+      return;
+    }
+    const id = `free-${Date.now()}`;
+    const after = r.afterLessonNumber ? findLesson(r.subject, r.grade, r.afterLessonNumber) : undefined;
+    const type = freeTypeInput(r.lessonType);
+    const notes = [type.notes, after && `Урок стоит в тематическом плане после урока ${after.lessonNumber} «${lessonDisplayTitle(after)}» (раздел «${after.unitTopic}»).`].filter(Boolean).join(' ');
+    commitStore(s => upsertLesson(s, { id, subject: r.subject, grade: r.grade, title: r.topic, afterLessonNumber: r.afterLessonNumber, createdAt: Date.now() }));
+    show(id, { title: r.topic, subject: r.subject, grade: r.grade, lessonType: r.lessonType, durationMinutes: r.durationMinutes }, !after);
+    void generate(id, { subject: r.subject, grade: r.grade, topic: r.topic, ...(type.lessonType ? { lessonType: type.lessonType } : {}), ...(notes ? { notes } : {}), durationMinutes: r.durationMinutes });
+  }
+  function pickReference(l: Lesson) {
+    const id = planIdOf(l);
+    if (hasDraft(id) || generating.has(id) || failed.has(id)) { const d = loadDraft(id); show(id, d ? infoOf(d) : { title: lessonDisplayTitle(l), subject: l.subject, grade: l.grade, lessonType: l.lessonType, durationMinutes: DEFAULT_DURATION, goal: l.goal }, false); return; }
+    setDialog({ subject: l.subject, grade: l.grade, lesson: l });
+  }
+  function pickMine(m: MyLesson) {
+    const d = loadDraft(m.id);
+    const free = !m.lessonNumber && !m.afterLessonNumber;
+    show(m.id, d ? infoOf(d) : { title: m.title, subject: m.subject, grade: m.grade, lessonType: undefined, durationMinutes: DEFAULT_DURATION }, free);
+    if (!d && !generating.has(m.id) && !requests.current.has(m.id)) setFailed(f => new Set(f).add(m.id));
+  }
+  function retry() {
+    if (!active) return;
+    const input = requests.current.get(active.id) ?? (active.free || !findLesson(active.info.subject, active.info.grade, Number(active.id.split('-').at(-1)))
+      ? { subject: active.info.subject, grade: active.info.grade, topic: active.info.title, durationMinutes: active.info.durationMinutes }
+      : { subject: active.info.subject, grade: active.info.grade, lessonNumber: Number(active.id.split('-').at(-1)), durationMinutes: active.info.durationMinutes });
+    void generate(active.id, input);
+  }
+  const update = (fn: (p: EditorPlan) => EditorPlan) => { if (!planRef.current) return; const next = fn(planRef.current); setPlan(next); autosave.schedule(next); };
+  function current(): EditorPlan {
+    document.querySelectorAll('[data-rich]').forEach(el => el.dispatchEvent(new Event('flush-plan-field')));
+    const latest = planRef.current; if (!latest) throw new Error('План не открыт');
+    return structuredClone(latest);
+  }
+  async function onDownload(kind: DownloadKind) {
+    const p = current(); const n = p.lessonNumber || 'svoy';
+    if (kind === 'word') {
+      const errors = validateDraft(p);
+      if (errors.length) { toast.error(`Перед скачиванием исправьте: ${errors.join('; ')}`); return; }
+      const { planDocxBlob } = await import('@/lib/plan-docx');
+      download(`plan-uroka-${n}.docx`, await planDocxBlob(p));
+    } else if (kind === 'card') { const card = editorToCardPlan(p); if (card) download(`tekhkarta-${n}.doc`, await techCardWordFile(card)); }
+    else if (kind === 'markdown') download(`urok-${n}.md`, editorToMarkdown(p), 'text/markdown;charset=utf-8');
+    else download(`urok-${n}.json`, JSON.stringify(p, null, 2), 'application/json;charset=utf-8');
+  }
+  function doDelete() {
+    if (!active) return;
+    deleteDraft(active.id); commitStore(s => removeLesson(s, active.id));
+    activeId.current = undefined; setActive(undefined); setPlan(undefined); setMode('view'); setConfirmDelete(false);
+    toast.success('Урок удалён');
   }
   async function regenerateStages() {
-    const current=planRef.current; if (!current || regenerating) return;
+    const p = planRef.current; if (!p || regenerating) return;
     setRegenerating(true);
     try {
-      const result=await requestLessonPlan(current.freeInput ?? {subject:current.header.subject,grade:current.header.grade,lessonNumber:current.lessonNumber});
-      const fresh=planToEditor(result);
+      const input: GenerationInput = p.freeInput ? { ...p.freeInput, durationMinutes: p.header.durationMinutes } : { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, durationMinutes: p.header.durationMinutes };
+      const result = await requestLessonPlan(input);
+      const fresh = planToEditor(result);
       setPreviousStages(planRef.current?.stages);
-      update(p=>({...p, stages:fresh.stages, source: p.source ? {...p.source, lessonStages:result.lessonStages} : result}));
+      update(x => ({ ...x, stages: fresh.stages, source: x.source ? { ...x.source, lessonStages: result.lessonStages, lesson: { ...x.source.lesson, durationMinutes: result.lesson.durationMinutes } } : result }));
       toast.success('Ход урока обновлён. Остальные блоки не изменились.');
     } catch (e) { console.error(e); toast.error('Не удалось перегенерировать ход урока. Текущая версия сохранена — можно продолжать работу.'); }
     finally { setRegenerating(false); }
   }
-  function current(): EditorPlan {
-    document.querySelectorAll('[data-rich]').forEach(el => el.dispatchEvent(new Event('flush-plan-field')));
-    const latest = planRef.current;
-    if (!latest) throw new Error('План не открыт');
-    return structuredClone(latest);
+  async function adapt() {
+    const p = planRef.current; if (!p || adapting) return;
+    setAdapting(true);
+    try {
+      const type = freeTypeInput(p.header.lessonType);
+      const goal = plainText(p.header.goal);
+      const input = { subject: p.header.subject, grade: p.header.grade, topic: plainText(p.header.title), ...type, ...(goal ? { goal } : {}), durationMinutes: p.header.durationMinutes };
+      const fresh = planToEditor(await requestLessonPlan(input));
+      update(x => ({ ...fresh, id: x.id, lessonNumber: x.lessonNumber, freeInput: input, header: { ...fresh.header, title: x.header.title, subject: x.header.subject, grade: x.header.grade, lessonType: x.header.lessonType, durationMinutes: x.header.durationMinutes } }));
+      setEditorKey(k => k + 1);
+      toast.success('Урок адаптирован под новый тип');
+    } catch (e) { console.error(e); toast.error('Не удалось адаптировать урок. Текущая версия сохранена.'); }
+    finally { setAdapting(false); }
   }
-  async function downloadWord() {
-    const p=current(); const errors=validateDraft(p);
-    if (errors.length) { toast.error(`Перед скачиванием исправьте: ${errors.join('; ')}`); document.getElementById('block-stages')?.scrollIntoView({behavior:'smooth'}); return; }
-    const { planDocxBlob }=await import('@/lib/plan-docx');
-    download(`plan-uroka-${p.lessonNumber}.docx`, await planDocxBlob(p));
-  }
-  async function openFile(file:File) {
-    try { openPlan(toEditorPlan(JSON.parse(await file.text())),true); toast.success('План открыт'); }
-    catch { toast.error('Не удалось открыть файл: это не план урока'); }
-  }
-  const soon=<span className="ds-soon">Скоро</span>;
-  return <div className="min-h-screen bg-background"><Toaster position="top-center"/><FormatToolbar/>
+
+  const status: 'loading' | 'error' | 'ready' = active && generating.has(active.id) ? 'loading' : plan ? 'ready' : 'error';
+  const deleteDialog = <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Удалить урок?</AlertDialogTitle><AlertDialogDescription>План урока и все правки будут удалены без возможности восстановления.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Отменить</AlertDialogCancel><AlertDialogAction onClick={doDelete} className="bg-[#fa3448] hover:bg-[#fa3448]/90">Удалить</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
+
+  if (mode === 'edit' && plan && active) return <><Toaster position="top-center" /><FormatToolbar />
+    <PlanEditor key={`${plan.id}-${editorKey}`} plan={plan} update={update} free={active.free} onBack={() => { current(); autosave.flush(); setMode('view'); }} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)}
+      onRegenerate={regenerateStages} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
+      onAdapt={adapt} adapting={adapting} />
+    {deleteDialog}</>;
+
+  const nav = ['Материалы', 'Проведение урока', 'Анализ уроков', 'Обучение и вебинары'];
+  return <div className="min-h-screen bg-background"><Toaster position="top-center" />
     <header className="ds-header">
-      <span className="flex items-center gap-2"><img src={logoMark} alt="" width={36} height={36} className="h-9 w-9 shrink-0" /><span className="ds-body-s font-medium leading-tight">Урок по плану</span></span>
-      <nav className="mx-auto flex items-center gap-6" aria-label="Разделы"><span className="ds-nav-item text-ds-tertiary"><Bot size={18} aria-hidden/>ИИ-помощник{soon}</span></nav>
+      <span className="flex items-center gap-2"><img src={logoMark} alt="" width={36} height={36} className="h-9 w-9 shrink-0" /><span className="ds-body-s font-medium leading-tight">Ассистент<br />Преподавателя</span></span>
+      <nav className="mx-auto hidden items-center gap-6 lg:flex" aria-label="Разделы">
+        <span className="ds-nav-item" title="Скоро" aria-disabled="true"><Sparkles size={18} aria-hidden className="text-ds-brand" />ИИ-помощник</span>
+        {nav.map(n => <span key={n} className="ds-nav-item" title="Скоро" aria-disabled="true">{n}{(n === 'Проведение урока' || n === 'Анализ уроков') && <ChevronDown size={20} aria-hidden />}</span>)}
+        <span className="ds-nav-item" title="Скоро" aria-disabled="true">Beta</span>
+      </nav>
     </header>
     <div className="ds-layout">
-    <LessonSidebar subject={subject} grade={grade} available={available} onSubject={v=>{setSubject(v);setSelected(undefined);setError(false);openPlan(undefined);forgetLastOpened();}} onGrade={v=>{setGrade(v);setSelected(undefined);setError(false);openPlan(undefined);forgetLastOpened();}} selected={plan ? plan.lessonNumber : selected?.lessonNumber} prepared={prepared} currentUnit={ranked.current[0]?.unitTopic} onPick={pickLesson} onCreate={()=>{forgetLastOpened();openPlan(undefined);setSelected(undefined);setError(false);}}/>
-    <div className="ds-preview">
-    {!plan && !loading && <main className="px-4 pb-12 pt-1 md:px-0">
-      {available && selected ? <section className="ds-hero" aria-label="Выбранный урок">
-        <div className="flex w-full max-w-[960px] flex-col items-center gap-2"><h1 className="ds-h2">{lessonDisplayTitle(selected)}</h1>
-          <p className="ds-body-s flex flex-wrap justify-center gap-x-2"><span className="text-ds-link">{subject} · {grade}</span><span aria-hidden>•</span><span>Урок {selected.lessonNumber}</span><span aria-hidden>•</span><span>{selected.lessonType}</span><span aria-hidden>•</span><span>{selected.hours*45} минут</span></p></div>
-        <p className="max-w-[800px] text-base leading-6">{selected.unitTopic} · {selected.quarter} четверть, {selected.week} неделя</p>
-        <div className="flex flex-wrap justify-center gap-2"><button type="button" disabled className="ds-btn ds-btn-white min-w-[220px]">Загрузить запись урока{soon}</button><button type="button" onClick={createPlan} className="ds-btn ds-btn-brand min-w-[220px]"><Sparkles size={18} aria-hidden/>Сформировать план урока</button></div>
-      </section> : available ? <section className="ds-hero" aria-label="Создать план урока"><div className="flex items-center gap-4"><img src={logoMark} alt="" width={52} height={52} className="h-[52px] w-[52px] shrink-0" /><h1 className="ds-h2">Создать план урока</h1></div><p className="max-w-[640px] text-base leading-6">Выберите урок в списке «Мои уроки» — структура и содержание плана будут подготовлены автоматически.</p></section>
-      : <section className="ds-hero items-stretch text-left" aria-label="Свободный ввод урока">
-        <h1 className="ds-h2 text-center">Создать план урока</h1>
-        <p className="text-center text-base leading-6 text-ds-secondary">Справочник для этого предмета и класса пока не подключён — опишите урок сами. Тема обязательна, остальное можно не заполнять.</p>
-        <div className="mx-auto grid w-full max-w-[800px] gap-4">
-          <div><label htmlFor="free-topic" className="mb-2 block text-sm font-medium">Тема урока</label><Input id="free-topic" value={freeTopic} onChange={e=>{setFreeTopic(e.target.value);setError(false);}} placeholder="Введите тему урока" maxLength={300} className="ds-field !bg-card" /></div>
-          <div className="grid gap-4 md:grid-cols-[0.8fr_1.6fr]">
-            <div><label className="mb-2 block text-sm font-medium">Тип урока</label><Select value={freeType} onValueChange={setFreeType}><SelectTrigger className="ds-field !bg-card" aria-label="Тип урока"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Определить автоматически</SelectItem>{FREE_TYPES.map(t=><SelectItem key={t} value={t}>{t.charAt(0).toUpperCase()+t.slice(1)}</SelectItem>)}</SelectContent></Select></div>
-            <div><label htmlFor="free-goal" className="mb-2 block text-sm font-medium">Цель урока <span className="font-normal text-ds-secondary">— необязательно</span></label><Input id="free-goal" value={freeGoal} onChange={e=>setFreeGoal(e.target.value)} placeholder="Например: научить находить периметр прямоугольника" maxLength={1000} className="ds-field !bg-card" /></div>
-          </div>
-          <div><label htmlFor="free-notes" className="mb-2 block text-sm font-medium">Что учесть <span className="font-normal text-ds-secondary">— необязательно</span></label><Textarea id="free-notes" value={freeNotes} onChange={e=>setFreeNotes(e.target.value)} placeholder="Учебник, что уже изучено, понятия, формы работы" maxLength={3000} rows={3} className="rounded-[10px] border-0 bg-card text-base" /></div>
-          <div className="flex justify-center"><button type="button" disabled={freeTopic.trim().length < 3} onClick={createPlan} className="ds-btn ds-btn-brand min-w-[220px]"><Sparkles size={18} aria-hidden/>Сформировать план урока</button></div>
-        </div>
-      </section>}
-      <div className="mx-auto mt-6 flex max-w-[960px] flex-wrap items-center gap-3">
-        {hasDraft && selected && <button type="button" className="ds-btn ds-btn-sm ds-btn-secondary" onClick={()=>{const d=loadDraft(lessonPlanId(subject,grade,selected.lessonNumber)); if (d) openPlan(d);}}><FolderOpen size={16}/>Открыть сохранённый план</button>}
-        <button type="button" className="ds-btn ds-btn-sm ds-btn-secondary" onClick={()=>fileRef.current?.click()}><FolderOpen size={16}/>Открыть файл плана</button><input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; if (f) void openFile(f); e.target.value='';}}/>
+      <LessonSidebar store={store} subject={cur.subject} grade={cur.grade} onGrade={g => { const subs = store.lessons.filter(l => l.grade === g).map(l => l.subject); setCur({ grade: g, subject: subs.includes(cur.subject ?? '') ? cur.subject : subs[0] }); }} onSubject={s => setCur(c => ({ ...c, subject: s }))}
+        selectedId={active?.id} isPrepared={isPrepared} planIdOf={planIdOf} onPickReference={pickReference} onPickMine={pickMine} onCreate={() => setDialog({ subject: cur.subject, grade: cur.grade })} />
+      <div className="ds-preview">
+        {active ? <LessonView key={active.id} info={active.info} plan={plan} status={status} free={active.free} onRetry={retry} onEdit={() => setMode('edit')} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)} />
+          : <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><h1 className="ds-h3">Выберите урок</h1><p className="text-base leading-6 text-ds-secondary">Откройте урок в списке «Мои уроки» или создайте новый</p><button type="button" className="ds-btn ds-btn-brand min-w-[220px]" onClick={() => setDialog({ subject: cur.subject, grade: cur.grade })}>Создать урок</button></div>}
       </div>
-      {error && <div role="alert" className="mx-auto mt-5 flex max-w-[960px] flex-wrap items-center gap-3 text-sm text-destructive">Не удалось сформировать план. Попробуйте ещё раз.<Button variant="outline" size="sm" onClick={createPlan}>Повторить</Button></div>}
-    </main>}
-     {loading && <main className="px-4 py-8 md:px-[68px]">
-       <div className="mb-8"><div className="flex items-center gap-3 text-primary"><LoaderCircle className="size-6 shrink-0 motion-safe:animate-spin"/><h1 className="ds-h4">Формируем план урока…</h1></div><p className="ds-body-s mt-2 text-ds-secondary">{available && selected ? `Урок ${selected.lessonNumber} · ${lessonDisplayTitle(selected)}` : freeTopic}</p></div>
-       <div className="mb-10 max-w-xl border-y border-border py-5" aria-label="Состояние формирования плана">
-         <div className="flex items-center gap-3 py-2 text-sm"><CheckCircle2 className="size-5 shrink-0 text-primary" aria-hidden="true"/><span>Тема урока выбрана</span></div>
-         <div className="flex items-center gap-3 py-2 text-sm font-medium" role="status" aria-live="polite"><LoaderCircle className="size-5 shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true"/><span>Составляем план и задания</span></div>
-         <div className="flex items-center gap-3 py-2 text-sm text-ds-secondary"><Circle className="size-5 shrink-0" aria-hidden="true"/><span>Далее — проверка структуры и 45 минут</span></div>
-       </div>
-       <Skeleton className="mb-4 h-10 w-3/4"/><Skeleton className="mb-10 h-5 w-1/2"/>{Array.from({length:4},(_,i)=><div key={i} className="mb-10"><Skeleton className="mb-5 h-7 w-1/3"/><Skeleton className="mb-3 h-4 w-full"/><Skeleton className="h-4 w-2/3"/></div>)}
-     </main>}
-      {plan && <main className="px-4 pb-20 pt-3 md:px-6">
-        <div className="flex flex-wrap items-center gap-2 border-b pb-3">
-          <Button variant="ghost" className="-ml-3 text-muted-foreground" onClick={()=>{forgetLastOpened();openPlan(undefined);setCopied(false);}}><ArrowLeft/>Изменить урок</Button>
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground" role="status" aria-live="polite">{saveStatus==='saving' && <><LoaderCircle size={15} className="animate-spin"/>Сохранение…</>}{saveStatus==='saved' && <><Cloud size={15}/>Сохранено</>}{saveStatus==='error' && <span className="flex items-center gap-2 text-destructive"><CloudOff size={15}/>Не удалось сохранить. Правки на странице не потеряны.<Button size="sm" variant="outline" onClick={()=>autosave.retry()}>Повторить</Button></span>}</span>
-          <div className="ml-auto inline-flex rounded-[10px] bg-secondary p-1" role="tablist" aria-label="Режим просмотра"><Button role="tab" aria-selected={mode==='plan'} size="sm" variant={mode==='plan'?'default':'ghost'} onClick={()=>setMode('plan')}><FileText/>План урока</Button><Button role="tab" aria-selected={mode==='card'} size="sm" variant={mode==='card'?'default':'ghost'} disabled={!plan.source} onClick={()=>{current();setMode('card');}}><Table2/>Технологическая карта</Button></div>
-        </div>
-        {mode==='plan' ? <div className="mt-4 flex flex-wrap gap-2"><Button onClick={downloadWord}><Download/>Скачать план урока (Word)</Button><Button variant="outline" onClick={async()=>{await navigator.clipboard.writeText(editorToMarkdown(current()));setCopied(true);setTimeout(()=>setCopied(false),2000);}}>{copied?<Check/>:<Clipboard/>}{copied?'Скопировано':'Скопировать'}</Button><Button variant="outline" onClick={()=>download(`urok-${plan.lessonNumber}.md`,editorToMarkdown(current()),'text/markdown;charset=utf-8')}><Download/>Скачать Markdown</Button><Button variant="outline" onClick={()=>download(`urok-${plan.lessonNumber}.json`,JSON.stringify(current(),null,2),'application/json;charset=utf-8')}><FileJson/>Скачать JSON</Button></div>
-          : plan.source && <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={async()=>{const card=editorToCardPlan(current());if(card) download(`tekhkarta-${plan.lessonNumber}.doc`,await techCardWordFile(card));}}><Download/>Скачать технологическую карту (Word)</Button></div>}
-        {mode==='card' && plan.source ? <div className="mt-6"><TechCard plan={editorToCardPlan(plan) ?? plan.source}/></div> : <div className="mx-auto mt-5 max-w-4xl"><PlanEditor plan={plan} update={update} onRegenerate={regenerateStages} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={()=>{ const prev=previousStages; if (prev) { update(p=>({...p,stages:prev})); setPreviousStages(undefined); } }}/></div>}
-    </main>}
     </div>
-    </div>
+    {dialog && <CreateLessonDialog initial={dialog} onCancel={() => setDialog(undefined)} onCreate={create} />}
+    {deleteDialog}
   </div>;
 }
