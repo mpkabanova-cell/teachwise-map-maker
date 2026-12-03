@@ -3,9 +3,9 @@ import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Route } from './index';
-import { generateLessonPlan } from '@/lib/generate-plan.functions';
+import { requestLessonPlan } from '@/lib/generation-api';
 
-vi.mock('@/lib/generate-plan.functions', () => ({ generateLessonPlan: vi.fn(() => new Promise(() => {})) }));
+vi.mock('@/lib/generation-api', () => ({ requestLessonPlan: vi.fn(() => new Promise(() => {})) }));
 // Browser APIs used by the real selection controls, absent from jsdom.
 
 globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -36,7 +36,7 @@ describe('Учитель может выбрать урок алгебры дл�
       expect(screen.getAllByText('102', { exact: true }).length).toBeGreaterThan(0);
       fireEvent.click(last);
       fireEvent.click(screen.getByRole('button', { name: 'Сформировать план урока' }));
-      await waitFor(() => expect(generateLessonPlan).toHaveBeenCalledWith({ data: { subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102 } }));
+      await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102 }));
     });
   }
 });

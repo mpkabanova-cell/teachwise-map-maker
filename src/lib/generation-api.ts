@@ -1,0 +1,48 @@
+import type { Plan } from './lesson-plan';
+
+export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number };
+export type FreeGenerationInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined };
+export type GenerationInput = ReferenceGenerationInput | FreeGenerationInput;
+
+type GenerationMessage = { plan?: Plan; error?: string };
+
+/** Reads the same-origin NDJSON response; heartbeat comment frames carry no plan data. */
+export async function requestLessonPlan(input: GenerationInput): Promise<Plan> {
+  const response = await fetch('/api/lesson-plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error('Сервис генерации временно недоступен');
+  if (!response.body) throw new Error('Пустой ответ сервиса генерации');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let plan: Plan | undefined;
+  const handleFrame = (frame: string) => {
+    const payload = frame.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+    if (!payload) return;
+    const message = JSON.parse(payload) as GenerationMessage;
+    if (message.error) throw new Error(message.error);
+    if (message.plan) plan = message.plan;
+  };
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let boundary: number;
+      while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+        handleFrame(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary + 2);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) handleFrame(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+  if (!plan) throw new Error('Сервис не вернул готовый план');
+  return plan;
+}

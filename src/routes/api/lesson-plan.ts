@@ -1,0 +1,34 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { z } from 'zod';
+import { generationStreamResponse } from '@/lib/generation-stream.server';
+import type { GenerationInput } from '@/lib/generation-api';
+
+const referenceInput = z.object({
+  subject: z.string().trim().min(1).max(80),
+  grade: z.string().trim().min(1).max(40),
+  lessonNumber: z.number().int().min(1).max(170),
+});
+const freeInput = z.object({
+  subject: z.string().trim().min(1).max(80),
+  grade: z.string().trim().min(1).max(40),
+  topic: z.string().trim().min(3).max(300),
+  lessonType: z.string().max(80).optional(),
+  goal: z.string().trim().max(1000).optional(),
+  notes: z.string().trim().max(3000).optional(),
+});
+
+export const Route = createFileRoute('/api/lesson-plan')({
+  server: { handlers: {
+    POST: async ({ request }) => {
+      let input: GenerationInput;
+      try { input = z.union([referenceInput, freeInput]).parse(await request.json()); }
+      catch { return Response.json({ error: 'Проверьте параметры урока' }, { status: 400 }); }
+      return generationStreamResponse(async () => {
+        const { generatePlan, generateFreePlan } = await import('@/lib/generate-plan.server');
+        return 'lessonNumber' in input
+          ? generatePlan(input.lessonNumber, input.subject, input.grade)
+          : generateFreePlan(input);
+      });
+    },
+  } },
+});

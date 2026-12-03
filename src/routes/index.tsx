@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { findLesson, lessonPlanId, subjects, grades, referenceAvailability, rankLessonsByCurrentDate, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
 import { planToEditor, toEditorPlan, editorToMarkdown, editorToCardPlan, validateDraft, type EditorPlan } from '@/lib/plan-model';
 import { createAutosave, loadDraft, lastOpenedId, forgetLastOpened, type SaveStatus } from '@/lib/plan-storage';
-import { generateLessonPlan, generateFreeLessonPlan } from '@/lib/generate-plan.functions';
+import { requestLessonPlan } from '@/lib/generation-api';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -97,7 +97,7 @@ function Index() {
     if (available || loading || freeTopic.trim().length < 3) return;
     const input = freeInputNow();
     setLoading(true);setError(false);openPlan(undefined);
-    try { const result=await generateFreeLessonPlan({data:input}); openPlan({...planToEditor(result), id:`free-${Date.now()}`, freeInput:input},true); }
+    try { const result=await requestLessonPlan(input); openPlan({...planToEditor(result), id:`free-${Date.now()}`, freeInput:input},true); }
     catch (e) { console.error(e);setError(true); }
     finally {setLoading(false); }
   }
@@ -105,7 +105,7 @@ function Index() {
     if (!available) return createFreePlan();
     if (!selected || loading) return;
     setLoading(true);setError(false);openPlan(undefined);
-    try { const result=await generateLessonPlan({data:{subject,grade,lessonNumber:selected.lessonNumber}});openPlan(planToEditor(result),true); }
+    try { const result=await requestLessonPlan({subject,grade,lessonNumber:selected.lessonNumber});openPlan(planToEditor(result),true); }
     catch (e) { console.error(e);setError(true); }
     finally {setLoading(false); }
   }
@@ -113,7 +113,7 @@ function Index() {
     const current=planRef.current; if (!current || regenerating) return;
     setRegenerating(true);
     try {
-      const result=current.freeInput ? await generateFreeLessonPlan({data:current.freeInput}) : await generateLessonPlan({data:{subject:current.header.subject,grade:current.header.grade,lessonNumber:current.lessonNumber}});
+      const result=await requestLessonPlan(current.freeInput ?? {subject:current.header.subject,grade:current.header.grade,lessonNumber:current.lessonNumber});
       const fresh=planToEditor(result);
       setPreviousStages(planRef.current?.stages);
       update(p=>({...p, stages:fresh.stages, source: p.source ? {...p.source, lessonStages:result.lessonStages} : result}));
