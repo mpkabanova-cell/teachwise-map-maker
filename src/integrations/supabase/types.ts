@@ -10,23 +10,24 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
       lesson_plan_digests: {
         Row: {
-          digest: Json
+          digest: NonNullable<Json>
           lesson_number: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          digest: Json
+          digest: NonNullable<Json>
           lesson_number: number
           updated_at?: string
         }
         Update: {
-          digest?: Json
+          digest?: NonNullable<Json>
           lesson_number?: number
           updated_at?: string
         }
