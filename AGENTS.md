@@ -20,3 +20,4 @@
 - Export each stage as an indivisible lead row followed by independently flowing paragraph rows, with a document-wide list allocator; this avoids blank pages and cross-list numbering.
 - Put all generated teaching tasks and student actions in stage scenarios and distribute unique legacy supplements on conversion; this keeps the editable document free of a repeated task appendix.
 - Flush all mounted editable fields into the current model before exports and persist pending drafts on pagehide; this preserves active edits independently of autosave timing.
+- Parse stage Markdown through stage-parts and retain teacher scenario, student actions, materials and result as separate editor fields; render both views and exports from those current fields so mode switches preserve edits.

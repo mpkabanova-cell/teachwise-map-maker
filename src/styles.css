@@ -152,7 +152,7 @@
   .rich-editable:focus { box-shadow: 0 0 0 3px var(--accent); }
   .rich-editable:empty::before { content: attr(data-placeholder); color: var(--muted-foreground); }
   .rich-inline p { display: inline; margin: 0; }
-  .rich-math { cursor: pointer; border-radius: 0.2rem; padding: 0 1px; }
+  .rich-math { cursor: pointer; border-radius: 0.2rem; padding: 0 1px; display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
   .rich-math:hover { background: var(--secondary); }
   .rich-math[data-error] { color: var(--destructive); font-family: monospace; }
   .plan-editor a { color: var(--primary); text-decoration: underline; }

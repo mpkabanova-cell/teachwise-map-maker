@@ -1,16 +1,9 @@
 import { RichText, ResultList, rowsFromTable, withoutTitle } from '@/components/plan-result';
 import { findLesson, lessonDisplayTitle } from '@/lib/lesson-data';
 import type { Plan } from '@/lib/lesson-plan';
+import { stageParts } from '@/lib/stage-parts';
 
 /** Technological lesson card (form 1 of the «Положение о ТКУ»), built only from the already validated plan. */
-function stageParts(content: string) {
-  const parts = content.split(/\*\*(Деятельность учителя|Деятельность учащихся|Результат этапа):?\*\*/i);
-  const get = (label: string) => {
-    const i = parts.findIndex(p => p.toLocaleLowerCase('ru') === label.toLocaleLowerCase('ru'));
-    return i < 0 ? '' : (parts[i + 1] ?? '').trim();
-  };
-  return { title: parts[0]?.match(/^\s*###\s*(.+?)(?:\n|$)/)?.[1] ?? '', teacher: get('Деятельность учителя'), students: get('Деятельность учащихся'), result: get('Результат этапа') };
-}
 
 const Blank = () => <span className="tc-blank">заполняет учитель</span>;
 
@@ -50,16 +43,14 @@ export function TechCard({ plan, forExport = false }: { plan: Plan; forExport?: 
       <Row label="Длительность">{plan.lesson.durationMinutes} мин</Row>
     </tbody></table>
     <div className="tc-scroll"><table className="tc-stages">
-      <thead><tr><th>Этап урока, время</th><th>Деятельность учителя</th><th>Деятельность обучающихся</th><th>Планируемый результат этапа</th></tr></thead>
+      <thead><tr><th>Этап урока, время</th><th>Деятельность учителя</th><th>Деятельность обучающихся</th><th>Материалы</th><th>Планируемый результат этапа</th></tr></thead>
       <tbody>{plan.lessonStages.map((s, i) => { const p = stageParts(s.content); return <tr key={s.id || i}>
-        <td><strong>{p.title || `Этап ${i + 1}`}</strong><div className="tc-min">{s.durationMinutes} мин</div></td>
-        <td><T>{p.teacher}</T></td><td><T>{p.students}</T></td><td><T>{p.result}</T></td>
+        <td><strong>{p.title || `Этап ${i + 1}`}</strong><div className="tc-min">{s.durationMinutes} мин</div><T>{p.goal}</T></td>
+        <td><T>{p.teacher}</T>{i === plan.lessonStages.length - 1 && <><strong>Домашнее задание</strong><T>{withoutTitle(plan.homework.content, 'Домашнее задание')}</T></>}</td><td><T>{p.students}</T></td><td><T>{p.materials || '—'}</T></td><td><T>{p.result}</T></td>
       </tr>; })}</tbody>
     </table></div>
     <h2>Приложение. Содержание учебного материала</h2>
     <T>{withoutTitle(plan.lessonContent.content, 'Содержание урока')}</T>
-    <h2>Домашнее задание</h2>
-    <T>{withoutTitle(plan.homework.content, 'Домашнее задание')}</T>
   </article>;
 }
 

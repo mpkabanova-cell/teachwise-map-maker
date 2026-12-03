@@ -1,11 +1,12 @@
 import { marked } from 'marked';
 import { findLesson, lessonPlanId, lessonDisplayTitle } from './lesson-data';
 import type { Plan } from './lesson-plan';
+import { stageParts } from './stage-parts';
 
 /** Versioned, editable plan. Rich fields hold a restricted HTML subset; formulas are <span data-tex="..."></span>. */
 export const EDITOR_VERSION = 1;
 export type Rich = string;
-export type EditorStage = { id: string; title: string; goal: Rich; minutes: number; scenario: Rich };
+export type EditorStage = { id: string; title: string; goal: Rich; minutes: number; scenario: Rich; students?: Rich; materials?: Rich; result?: Rich };
 export type ResultGroup = { id: string; label: string; content: Rich };
 export type Material = { id: string; title: string; note: string; status: 'available' | 'create'; anchor?: string };
 export type EditorPlan = {
@@ -52,13 +53,6 @@ export function mdToRich(md: string): Rich {
   return html;
 }
 
-function splitStage(content: string) {
-  const parts = content.split(/\*\*(Цель этапа|Деятельность учителя|Деятельность учащихся|Результат этапа):?\*\*:?/i);
-  const get = (label: string) => { const i = parts.findIndex(p => p.toLocaleLowerCase('ru') === label.toLocaleLowerCase('ru')); return i < 0 ? '' : (parts[i + 1] ?? '').trim(); };
-  const title = (parts[0]?.match(/^\s*###\s*(.+?)(?:\n|$)/)?.[1] ?? '').trim();
-  return { title, goal: get('Цель этапа'), teacher: get('Деятельность учителя'), students: get('Деятельность учащихся'), result: get('Результат этапа') };
-}
-
 /** Move legacy supplementary material to its teaching stage; keep only unseen examples/tasks. */
 export function distributeContent(stages: EditorStage[], content: string): EditorStage[] {
   const next = stages.map(s => ({ ...s }));
@@ -100,11 +94,11 @@ export function planToEditor(plan: Plan): EditorPlan {
   const concepts = [...new Set(conceptRows.flatMap(r => [r[0], r[1]]).flatMap(c => splitItems(c ?? '')).filter(c => c && c !== '—'))];
   const prereq = stripTitle(plan.prerequisites?.content, 'Опорные знания и умения');
   const stages: EditorStage[] = (plan.lessonStages ?? []).map((s, i) => {
-    const p = splitStage(s.content);
+    const p = stageParts(s.content);
     const scenarioMd = p.teacher || p.students;
     let scenario = mdToRich(scenarioMd);
     if (i === 1 && prereq) scenario += `<p><strong>Опорные знания:</strong></p>${mdToRich(prereq)}`;
-    return { id: s.id || `stage-${i + 1}`, title: p.title.replace(/^\d+\.\s*/, '') || `Этап ${i + 1}`, goal: mdToRich(p.goal), minutes: s.durationMinutes, scenario };
+    return { id: s.id || `stage-${i + 1}`, title: p.title.replace(/^\d+\.\s*/, '') || `Этап ${i + 1}`, goal: mdToRich(p.goal), minutes: s.durationMinutes, scenario, students: mdToRich(p.students), materials: mdToRich(p.materials), result: mdToRich(p.result) };
   });
   return {
     version: EDITOR_VERSION,
@@ -128,7 +122,10 @@ export const isLegacyPlan = (v: unknown): v is Plan => !!v && typeof v === 'obje
 
 /** Accepts editor JSON or the older Markdown-based Plan JSON. */
 export function toEditorPlan(v: unknown): EditorPlan {
-  if (isEditorPlan(v)) return { ...v, stages: distributeContent(v.stages, v.content), content: '' };
+  if (isEditorPlan(v)) return { ...v, stages: distributeContent(v.stages.map((s, i) => {
+    const source = stageParts(v.source?.lessonStages[i]?.content ?? '');
+    return { ...s, students: s.students ?? mdToRich(source.students), materials: s.materials ?? mdToRich(source.materials), result: s.result ?? mdToRich(source.result) };
+  }), v.content), content: '' };
   if (isLegacyPlan(v)) return planToEditor(v);
   throw new Error('Неизвестный формат плана');
 }
@@ -184,8 +181,14 @@ export function editorToMarkdown(p: EditorPlan): string {
     `## ${L.tasksAndResults}`, `### ${L.objectives}`, richToMd(p.objectives),
     `### ${L.results}`, ...p.results.map(r => `**${r.label}**\n\n${richToMd(r.content)}`),
     `### ${L.concepts}`, richToMd(p.concepts),
-    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n${richToMd(s.scenario)}`),
+    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}${i === p.stages.length - 1 ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
     ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),
-    `## ${L.homework}`, richToMd(p.homework),
   ].filter(Boolean).join('\n\n');
+}
+
+/** Card and its download read the teacher's current editor fields, not the initial AI copy. */
+export function editorToCardPlan(p: EditorPlan): Plan | undefined {
+  if (!p.source) return undefined;
+  return { ...p.source, lesson: { ...p.source.lesson, title: p.header.title, subject: p.header.subject, grade: p.header.grade },
+    lessonStages: p.stages.map((s, i) => ({ id: s.id, durationMinutes: s.minutes, content: `### ${i + 1}. ${s.title}\n**Цель этапа:** ${richToMd(s.goal)}\n**Деятельность учителя**\n${richToMd(s.scenario)}\n**Деятельность учащихся**\n${richToMd(s.students ?? '')}\n**Материалы:**\n${richToMd(s.materials ?? '')}\n**Результат этапа:**\n${richToMd(s.result ?? '')}` })), homework: { content: richToMd(p.homework) } };
 }
