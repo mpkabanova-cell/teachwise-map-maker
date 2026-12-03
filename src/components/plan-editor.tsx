@@ -84,7 +84,7 @@ export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRe
               <h4 className="font-semibold">{['Действия учеников', 'Материалы'][k]}</h4>
               <Editable label={`${['Действия учеников этапа', 'Материалы этапа'][k]} ${i + 1}`} value={s[field] ?? ''} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich mt-1 leading-relaxed" />
             </div>)}
-            {i === plan.stages.length - 1 && <div id="block-homework" className="mt-4 text-sm">
+            {i === plan.stages.length - 1 && plan.homework.replace(/<[^>]*>/g, '').trim() && <div id="block-homework" className="mt-4 text-sm">
               <Editable as="h4" label="Заголовок домашнего задания" singleLine value={plan.labels.homework} onChange={setL('homework')} className="mb-1 font-semibold" />
               <Editable label="Домашнее задание" value={plan.homework} onChange={v => update(p => ({ ...p, homework: v }))} className="result-rich leading-relaxed" />
             </div>}
