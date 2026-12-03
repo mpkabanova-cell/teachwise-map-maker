@@ -29,11 +29,9 @@ describe('Учитель может выбрать урок алгебры дл�
       fireEvent.click(await screen.findByRole('option', { name: 'Алгебра' }));
       fireEvent.keyDown(classSelect, { key: 'Enter' });
       fireEvent.click(await screen.findByRole('option', { name: `${grade} класс` }));
-      const topic = screen.getAllByRole('combobox')[2];
-      if (!topic) throw new Error('Нет выбора темы');
-      fireEvent.click(topic);
-      const last = screen.getByText(`Итоговая контрольная работа «Курс алгебры ${grade} класса». Часть 2`, { exact: true });
-      expect(screen.getAllByText('102', { exact: true }).length).toBeGreaterThan(0);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск урока' }), { target: { value: 'Итоговая' } });
+      const last = await screen.findByText(`Итоговая контрольная работа «Курс алгебры ${grade} класса». Часть 2`, { exact: true });
+      expect(screen.getAllByText('102.', { exact: true }).length).toBeGreaterThan(0);
       fireEvent.click(last);
       fireEvent.click(screen.getByRole('button', { name: 'Сформировать план урока' }));
       await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102 }));

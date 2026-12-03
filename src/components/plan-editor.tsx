@@ -8,7 +8,7 @@ import { totalMinutes, type EditorPlan, type EditorStage } from '@/lib/plan-mode
 type Update = (fn: (p: EditorPlan) => EditorPlan) => void;
 
 function Card({ children, id, className = '' }: { children: React.ReactNode; id?: string; className?: string }) {
-  return <section id={id} className={`rounded-xl border bg-card p-5 md:p-7 ${className}`}>{children}</section>;
+  return <section id={id} className={`rounded-[16px] border border-ds-border bg-card p-6 ${className}`}>{children}</section>;
 }
 
 export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRegenerate, onUndoRegenerate }: { plan: EditorPlan; update: Update; onRegenerate: () => void; regenerating: boolean; canUndoRegenerate: boolean; onUndoRegenerate: () => void }) {
@@ -20,37 +20,37 @@ export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRe
   const setStage = (id: string, patch: Partial<EditorStage>) => update(p => ({ ...p, stages: p.stages.map(s => s.id === id ? { ...s, ...patch } : s) }));
   const textOnly = (v: string) => v;
   return <div className="plan-editor space-y-5 pt-2">
-    <header className="rounded-xl bg-accent px-5 py-7 text-center md:px-10">
-      <Editable as="h1" label="Тема урока" singleLine value={plan.header.title} onChange={v => setH('title')(textOnly(v))} className="font-display text-2xl font-bold leading-tight md:text-3xl" />
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-sm text-accent-foreground">
-        <Editable as="span" label="Предмет" singleLine value={plan.header.subject} onChange={v => setH('subject')(textOnly(v))} /><span aria-hidden>·</span>
-        <Editable as="span" label="Класс" singleLine value={plan.header.grade} onChange={v => setH('grade')(textOnly(v))} /><span aria-hidden>·</span>
-        <Editable as="span" label="Тип урока" singleLine value={plan.header.lessonType} onChange={v => setH('lessonType')(textOnly(v))} /><span aria-hidden>·</span>
+    <header className="ds-hero">
+      <Editable as="h1" label="Тема урока" singleLine value={plan.header.title} onChange={v => setH('title')(textOnly(v))} className="ds-h2 max-w-[960px]" />
+      <div className="-mt-4 flex flex-wrap items-center justify-center gap-x-2 ds-body-s text-ds-default">
+        <span className="text-ds-link"><Editable as="span" label="Предмет" singleLine value={plan.header.subject} onChange={v => setH('subject')(textOnly(v))} /> <Editable as="span" label="Класс" singleLine value={plan.header.grade} onChange={v => setH('grade')(textOnly(v))} /></span><span aria-hidden>•</span>
+        <Editable as="span" label="Тип урока" singleLine value={plan.header.lessonType} onChange={v => setH('lessonType')(textOnly(v))} /><span aria-hidden>•</span>
         <span>{plan.header.durationMinutes} минут</span>
       </div>
-      <div className="mx-auto mt-4 max-w-3xl text-sm leading-relaxed"><span className="font-semibold">Цель урока — </span><Editable as="span" label="Цель урока" value={plan.header.goal} onChange={setH('goal')} className="result-rich rich-inline" /></div>
+      <div className="mx-auto max-w-[800px] text-base leading-6"><span>Цель урока — </span><Editable as="span" label="Цель урока" value={plan.header.goal} onChange={setH('goal')} className="result-rich rich-inline" /></div>
+      <div className="flex flex-wrap justify-center gap-2"><button type="button" disabled className="ds-btn ds-btn-white min-w-[220px]">Загрузить запись урока<span className="ds-soon">Скоро</span></button></div>
     </header>
 
     <Card>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <Editable as="h2" label="Заголовок блока материалов" singleLine value={plan.labels.materials} onChange={setL('materials')} className="text-lg font-bold" />
-        <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()}><Plus />Загрузить своё</Button>
+        <Editable as="h2" label="Заголовок блока материалов" singleLine value={plan.labels.materials} onChange={setL('materials')} className="ds-h4" />
+        <button type="button" className="ds-simple-brand" onClick={() => fileRef.current?.click()}><Plus size={20} />Загрузить своё</button>
         <input ref={fileRef} type="file" hidden onChange={e => { const f = e.target.files?.[0]; if (!f) return; const id = `upload-${Date.now()}`; uploads.current.set(id, URL.createObjectURL(f)); update(p => ({ ...p, materials: [...p.materials, { id, title: f.name, note: 'Свой материал учителя', status: 'available' }] })); e.target.value = ''; }} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {plan.materials.map(m => <div key={m.id} className="flex min-h-32 flex-col rounded-lg border p-4">
-          <Editable as="h3" label={`Название материала ${m.title}`} singleLine value={m.title} onChange={v => update(p => ({ ...p, materials: p.materials.map(x => x.id === m.id ? { ...x, title: textOnly(v) } : x) }))} className="font-semibold" />
+        {plan.materials.map(m => <div key={m.id} className="ds-material-card">
+          <Editable as="h3" label={`Название материала ${m.title}`} singleLine value={m.title} onChange={v => update(p => ({ ...p, materials: p.materials.map(x => x.id === m.id ? { ...x, title: textOnly(v) } : x) }))} className="text-base font-medium leading-6" />
           <Editable as="p" label={`Кому и когда нужен: ${m.title}`} value={m.note} onChange={v => update(p => ({ ...p, materials: p.materials.map(x => x.id === m.id ? { ...x, note: textOnly(v) } : x) }))} className="mt-1 flex-1 text-xs text-muted-foreground" />
           <div className="mt-3">{m.status === 'available'
             ? <Button size="sm" variant="secondary" onClick={() => { const url = uploads.current.get(m.id); if (url) window.open(url, '_blank'); else if (m.anchor) document.getElementById(m.anchor)?.scrollIntoView({ behavior: 'smooth' }); else toast('Файл доступен только в том окне, где его загрузили'); }}><ExternalLink />Открыть</Button>
-            : <Button size="sm" variant="secondary" onClick={() => toast('Создание материалов появится на шаге «Материалы для урока»')}>Создать</Button>}</div>
+            : <button type="button" disabled className="ds-btn ds-btn-sm ds-btn-secondary">Создать<span className="ds-soon">Скоро</span></button>}</div>
         </div>)}
-        <button type="button" onClick={() => toast('Создание материалов появится на шаге «Материалы для урока»')} className="flex min-h-32 items-center justify-center gap-2 rounded-lg border border-dashed text-sm text-muted-foreground hover:border-primary hover:text-primary"><Plus size={16} />Создать ещё</button>
+        <button type="button" disabled className="flex min-h-32 items-center justify-center gap-2 rounded-[12px] border border-dashed text-base text-ds-secondary"><Plus size={20} />Создать ещё<span className="ds-soon">Скоро</span></button>
       </div>
     </Card>
 
     <Card>
-      <Editable as="h2" label="Заголовок блока задач и результатов" singleLine value={plan.labels.tasksAndResults} onChange={setL('tasksAndResults')} className="mb-5 text-lg font-bold" />
+      <Editable as="h2" label="Заголовок блока задач и результатов" singleLine value={plan.labels.tasksAndResults} onChange={setL('tasksAndResults')} className="mb-5 ds-h3" />
       <Editable as="h3" label="Заголовок задач" singleLine value={plan.labels.objectives} onChange={setL('objectives')} className="mb-2 font-semibold" />
       <Editable label="Задачи урока" value={plan.objectives} onChange={v => update(p => ({ ...p, objectives: v }))} className="result-rich text-sm" />
       <Editable as="h3" label="Заголовок результатов" singleLine value={plan.labels.results} onChange={setL('results')} className="mb-2 mt-6 font-semibold" />
@@ -64,7 +64,7 @@ export function PlanEditor({ plan, update, onRegenerate, regenerating, canUndoRe
 
     <Card id="block-stages">
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Editable as="h2" label="Заголовок хода урока" singleLine value={plan.labels.stages} onChange={setL('stages')} className="text-lg font-bold" />
+        <Editable as="h2" label="Заголовок хода урока" singleLine value={plan.labels.stages} onChange={setL('stages')} className="ds-h3" />
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${total === plan.header.durationMinutes ? 'bg-secondary text-secondary-foreground' : 'bg-destructive text-destructive-foreground'}`}>{total} минут</span>
         <div className="ml-auto flex gap-2">
           {canUndoRegenerate && <Button size="sm" variant="ghost" onClick={onUndoRegenerate}><Undo2 />Отменить замену</Button>}

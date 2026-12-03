@@ -24,3 +24,5 @@
 - Stages carry no "Результат этапа" block in generation, editor, card or exports; outcomes live only in the lesson-level planned results, per the user's methodology.
 - Use free mode (generateFreeLessonPlan, source_mode "free") when no reference exists for the subject/grade; it validates structure against stagesByType with a pseudo lesson and stores freeInput on the EditorPlan so stage regeneration reuses it.
 - LESSON_PLAN_SYSTEM_PROMPT mirrors the uploaded «Промпты_план_урока_1.docx», so homework is written inside the final stage's teacher activity and homework.content stays empty; the separate homework block shows only for older plans that have it.
+- Take colors, Onest typography, radii and spacing from the Figma «СберУм АП» design tokens (--ds-* in src/styles.css, mapped onto shadcn tokens); this keeps the UI matching the approved mockup without invented styles.
+- Show mockup features the service lacks (materials creation, lesson recording upload, AI assistant) as disabled controls marked «Скоро»; the user chose to keep the mockup layout without fake functionality.
