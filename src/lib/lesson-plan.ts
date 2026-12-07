@@ -1,5 +1,7 @@
 import { lessonDisplayTitle, findLesson, type Lesson } from './lesson-data';
 import katex from 'katex';
+import { legacyStagesByType } from './legacy-stage-schemas';
+import type { PromptVersion } from './prompt-versions';
 
 export type Stage = { id: string; durationMinutes: number; content: string };
 export type Plan = {
@@ -46,17 +48,17 @@ export function scaleStageMinutes(minutes: number[], total: number): number[] {
   for (let k = 0; diff < 0; k = (k + 1) % order.length) { const i = order[order.length - 1 - k]!.i; if (out[i]! > 1) { out[i]! -= 1; diff++; } }
   return out;
 }
-export function stageSpecFor(type: string, total = DEFAULT_DURATION): StageSchema | undefined {
-  const spec = stagesByType[type];
+export function stageSpecFor(type: string, total = DEFAULT_DURATION, version: PromptVersion = 'v0712'): StageSchema | undefined {
+  const spec = (version === 'old' ? legacyStagesByType : stagesByType)[type];
   return spec && { names: [...spec.names], minutes: scaleStageMinutes(spec.minutes, total) };
 }
-export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION): string[] {
+export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION, version: PromptVersion = 'v0712'): string[] {
   const errors: string[] = [];
   if (!p || !p.lesson) return ['Нет структуры плана'];
   if (p.lesson.number !== lesson.lessonNumber || p.lesson.title !== lesson.lessonTopic) errors.push('Номер или тема не совпадает со справочником');
   if (p.lesson.lessonType !== lesson.lessonType) errors.push('Тип урока не совпадает со справочником');
   if (p.lesson.durationMinutes !== duration) errors.push(`Длительность урока должна быть ${duration} минут`);
-  const schema = stageSpecFor(lesson.lessonType, duration);
+  const schema = stageSpecFor(lesson.lessonType, duration, version);
   if (!schema || !Array.isArray(p.lessonStages) || p.lessonStages.length !== schema.names.length) errors.push('Неверное число этапов');
   else {
     p.lessonStages.forEach((stage, i) => {
@@ -67,8 +69,8 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
       if (!/^\*\*Деятельность учителя\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учителя в этапе ${i + 1}`);
       if (!/^\*\*Деятельность учащихся\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учащихся в этапе ${i + 1}`);
       if (!/^\*\*Результат этапа:\*\*\s*\S/m.test(content)) errors.push(`Нет проверяемого результата этапа ${i + 1}`);
-      if (!/^\*\*Материалы:\*\*\s*\n?\s*\S/m.test(content)) errors.push(`Нет материалов этапа ${i + 1}`);
-      const order = ['**Цель этапа:**', '**Деятельность учителя**', '**Деятельность учащихся**', '**Результат этапа:**', '**Материалы:**'].map(label => content.indexOf(label));
+      if (version !== 'old' && !/^\*\*Материалы:\*\*\s*\n?\s*\S/m.test(content)) errors.push(`Нет материалов этапа ${i + 1}`);
+      const order = ['**Цель этапа:**', '**Деятельность учителя**', '**Деятельность учащихся**', '**Результат этапа:**', ...(version === 'old' ? [] : ['**Материалы:**'])].map(label => content.indexOf(label));
       if (order.some((position, index) => position < 0 || (index > 0 && position <= order[index - 1]!))) errors.push(`Нарушен порядок полей этапа ${i + 1}`);
     });
     if (p.lessonStages.reduce((sum, stage) => sum + stage.durationMinutes, 0) !== duration) errors.push(`Сумма времени этапов должна быть ровно ${duration} минут`);

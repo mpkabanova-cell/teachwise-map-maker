@@ -100,7 +100,7 @@ function Index() {
     setGenerating(g => new Set(g).add(id)); setFailed(f => { const n = new Set(f); n.delete(id); return n; });
     try {
       const result = await requestLessonPlan(input);
-      const fresh: EditorPlan = { ...planToEditor(result), id, ...('topic' in input ? { freeInput: input, lessonNumber: 0 } : {}) };
+      const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: input, ...('topic' in input ? { freeInput: input, lessonNumber: 0 } : {}) };
       if ('topic' in input) fresh.header = { ...fresh.header, title: input.topic };
       saveDraft(fresh); setDraftTick(t => t + 1);
       if (activeId.current === id) setPlan(fresh);
@@ -117,7 +117,7 @@ function Index() {
       const info: LessonInfo = { title: lessonDisplayTitle(l), subject: r.subject, grade: r.grade, lessonType: l.lessonType, durationMinutes: r.durationMinutes, goal: l.goal };
       const existing = loadDraft(id);
       show(id, info, false);
-      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && r.promptVersion === 'v0712') return;
+      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && (existing.generationInput?.promptVersion ?? 'v0712') === r.promptVersion) return;
       void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
       return;
     }
@@ -142,7 +142,7 @@ function Index() {
   }
   function retry() {
     if (!active) return;
-    const input = requests.current.get(active.id) ?? (active.free || !findLesson(active.info.subject, active.info.grade, Number(active.id.split('-').at(-1)))
+    const input = requests.current.get(active.id) ?? planRef.current?.generationInput ?? (active.free || !findLesson(active.info.subject, active.info.grade, Number(active.id.split('-').at(-1)))
       ? { subject: active.info.subject, grade: active.info.grade, topic: active.info.title, durationMinutes: active.info.durationMinutes }
       : { subject: active.info.subject, grade: active.info.grade, lessonNumber: Number(active.id.split('-').at(-1)), durationMinutes: active.info.durationMinutes });
     void generate(active.id, input);
@@ -174,7 +174,7 @@ function Index() {
     const p = planRef.current; if (!p || regenerating) return;
     setRegenerating(true);
     try {
-      const previousInput = requests.current.get(p.id);
+      const previousInput = requests.current.get(p.id) ?? p.generationInput;
       const input: GenerationInput = p.freeInput
         ? { ...p.freeInput, durationMinutes: p.header.durationMinutes }
         : previousInput && 'lessonNumber' in previousInput
@@ -194,9 +194,9 @@ function Index() {
     try {
       const type = freeTypeInput(p.header.lessonType);
       const goal = plainText(p.header.goal);
-      const input = { subject: p.header.subject, grade: p.header.grade, topic: plainText(p.header.title), ...type, ...(goal ? { goal } : {}), durationMinutes: p.header.durationMinutes };
+      const input = { subject: p.header.subject, grade: p.header.grade, topic: plainText(p.header.title), ...type, ...(goal ? { goal } : {}), durationMinutes: p.header.durationMinutes, promptVersion: p.generationInput?.promptVersion ?? p.freeInput?.promptVersion ?? 'v0712' };
       const fresh = planToEditor(await requestLessonPlan(input));
-      update(x => ({ ...fresh, id: x.id, lessonNumber: x.lessonNumber, freeInput: input, header: { ...fresh.header, title: x.header.title, subject: x.header.subject, grade: x.header.grade, lessonType: x.header.lessonType, durationMinutes: x.header.durationMinutes } }));
+      update(x => ({ ...fresh, id: x.id, generationInput: input, lessonNumber: x.lessonNumber, freeInput: input, header: { ...fresh.header, title: x.header.title, subject: x.header.subject, grade: x.header.grade, lessonType: x.header.lessonType, durationMinutes: x.header.durationMinutes } }));
       setEditorKey(k => k + 1);
       toast.success('Урок адаптирован под новый тип');
     } catch (e) { console.error(e); toast.error('Не удалось адаптировать урок. Текущая версия сохранена.'); }

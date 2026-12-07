@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import { findLesson, lessonPlanId, lessonDisplayTitle } from './lesson-data';
 import type { Plan } from './lesson-plan';
+import type { GenerationInput } from './generation-api';
 import { stageParts } from './stage-parts';
 
 /** Versioned, editable plan. Rich fields hold a restricted HTML subset; formulas are <span data-tex="..."></span>. */
@@ -13,6 +14,7 @@ export type EditorPlan = {
   version: typeof EDITOR_VERSION;
   id: string;
   lessonNumber: number;
+  generationInput?: GenerationInput;
   header: { title: string; subject: string; grade: string; lessonType: string; durationMinutes: number; goal: Rich };
   labels: { materials: string; tasksAndResults: string; objectives: string; results: string; concepts: string; stages: string; content: string; homework: string };
   materials: Material[];
