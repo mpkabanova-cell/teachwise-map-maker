@@ -76,11 +76,11 @@ export function StagesList({ plan, update }: { plan: EditorPlan; update?: Update
   const edit = Boolean(update);
   const setStage = (id: string, patch: Partial<EditorStage>) => update?.(p => ({ ...p, stages: p.stages.map(s => s.id === id ? { ...s, ...patch } : s) }));
   const move = (from: string, to: string) => update?.(p => { const list = [...p.stages]; const i = list.findIndex(s => s.id === from); const j = list.findIndex(s => s.id === to); if (i < 0 || j < 0 || i === j) return p; const [item] = list.splice(i, 1); list.splice(j, 0, item!); return { ...p, stages: list }; });
-  const extra = (s: EditorStage, i: number) => (['students', 'materials'] as const).map((field, k) => {
-    const name = ['Действия учеников', 'Материалы'][k]!;
+  const extra = (s: EditorStage, i: number) => (['students', 'result', 'materials'] as const).map((field, k) => {
+    const name = ['Действия учеников', 'Результат этапа', 'Материалы'][k]!;
     const html = s[field] ?? '';
     if (!edit && !plainText(html)) return null;
-    return <div key={field} className="ds-group"><h4 className="ds-group-label">{name}</h4>{edit ? <Editable label={`${['Действия учеников этапа', 'Материалы этапа'][k]} ${i + 1}`} value={html} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich ds-text" /> : <RichView html={html} className="ds-text" />}</div>;
+    return <div key={field} className="ds-group"><h4 className="ds-group-label">{name}</h4>{edit ? <Editable label={`${['Действия учеников этапа', 'Результат этапа', 'Материалы этапа'][k]} ${i + 1}`} value={html} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich ds-text" /> : <RichView html={html} className="ds-text" />}</div>;
   });
   return <ol className="ds-stages" aria-label="Этапы урока">
     {plan.stages.map((s, i) => <li key={s.id} className="ds-step" data-dragging={drag === s.id ? '' : undefined} data-over={over === s.id && drag !== s.id ? '' : undefined}

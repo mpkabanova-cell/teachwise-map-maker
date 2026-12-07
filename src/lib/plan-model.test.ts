@@ -44,16 +44,16 @@ describe('план в редакторе', () => {
     expect(lesson.lessonTopic).toBe('Деление с остатком. Сложение смешанных чисел');
   });
   it('урок 39 требует пары с взаимопроверкой и подсказками', () => {
-    const p = { ...legacy, lesson: { ...legacy.lesson, number: 39 }, lessonStages: Array.from({ length: 8 }, () => ({ id: '', durationMinutes: 1, content: '' })) };
+    const p = { ...legacy, lesson: { ...legacy.lesson, number: 39 }, lessonStages: Array.from({ length: 4 }, () => ({ id: '', durationMinutes: 1, content: '' })) };
     expect(validateScenario(p)).toContain('Урок 39: нужны пары, взаимопроверка и подсказки');
-    const stage = p.lessonStages[5];
+    const stage = p.lessonStages[2];
     if (stage) stage.content = 'Работа в парах. Взаимопроверка. Подсказки при ошибках.';
     expect(validateScenario(p)).not.toContain('Урок 39: нужны пары, взаимопроверка и подсказки');
   });
   it('урок 39 отклоняет основной вариант без выделения целой части', () => {
-    const p = { ...legacy, lesson: { ...legacy.lesson, number: 39 }, lessonStages: Array.from({ length: 8 }, () => ({ id: '', durationMinutes: 1, content: '' })) };
+    const p = { ...legacy, lesson: { ...legacy.lesson, number: 39 }, lessonStages: Array.from({ length: 4 }, () => ({ id: '', durationMinutes: 1, content: '' })) };
     expect(validateScenario(p)).toContain('Урок 39: каждый основной вариант должен включать выделение целой части');
-    const stage = p.lessonStages[6];
+    const stage = p.lessonStages[2];
     if (stage) stage.content = '\\(3\\frac{5}{6}+1\\frac{5}{6}\\) и \\(7\\frac{2}{5}+3\\frac{4}{5}\\)';
     expect(validateScenario(p)).not.toContain('Урок 39: каждый основной вариант должен включать выделение целой части');
   });

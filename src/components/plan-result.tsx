@@ -61,6 +61,8 @@ function StageView({ stage }: { stage: Plan['lessonStages'][number] }) {
     <div className="result-activities">
       <div><h4>Деятельность учителя</h4><RichText>{extract('Деятельность учителя')}</RichText></div>
       <div><h4>Деятельность учащихся</h4><RichText>{extract('Деятельность учащихся')}</RichText></div>
+      <div><h4>Результат этапа</h4><RichText>{extract('Результат этапа')}</RichText></div>
+      <div><h4>Материалы</h4><RichText>{extract('Материалы')}</RichText></div>
     </div>
   </div>;
 }

@@ -183,7 +183,7 @@ export function editorToMarkdown(p: EditorPlan): string {
     `## ${L.tasksAndResults}`, `### ${L.objectives}`, richToMd(p.objectives),
     `### ${L.results}`, ...p.results.map(r => `**${r.label}**\n\n${richToMd(r.content)}`),
     `### ${L.concepts}`, richToMd(p.concepts),
-    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
+    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
     ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),
   ].filter(Boolean).join('\n\n');
 }
@@ -192,5 +192,5 @@ export function editorToMarkdown(p: EditorPlan): string {
 export function editorToCardPlan(p: EditorPlan): Plan | undefined {
   if (!p.source) return undefined;
   return { ...p.source, lesson: { ...p.source.lesson, title: p.header.title, subject: p.header.subject, grade: p.header.grade },
-    lessonStages: p.stages.map((s, i) => ({ id: s.id, durationMinutes: s.minutes, content: `### ${i + 1}. ${s.title}\n**Цель этапа:** ${richToMd(s.goal)}\n**Деятельность учителя**\n${richToMd(s.scenario)}\n**Деятельность учащихся**\n${richToMd(s.students ?? '')}\n**Материалы:**\n${richToMd(s.materials ?? '')}` })), homework: { content: richToMd(p.homework) } };
+    lessonStages: p.stages.map((s, i) => ({ id: s.id, durationMinutes: s.minutes, content: `### ${i + 1}. ${s.title}\n**Цель этапа:** ${richToMd(s.goal)}\n**Деятельность учителя**\n${richToMd(s.scenario)}\n**Деятельность учащихся**\n${richToMd(s.students ?? '')}\n**Результат этапа:** ${richToMd(s.result ?? '')}\n**Материалы:**\n${richToMd(s.materials ?? '')}` })), homework: { content: richToMd(p.homework) } };
 }

@@ -14,7 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster } from '@/components/ui/sonner';
 import { requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
 import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
-import { DEFAULT_DURATION } from '@/lib/lesson-plan';
+import { DEFAULT_DURATION, stagesByType } from '@/lib/lesson-plan';
 import { lessonTypeKey } from '@/lib/lesson-types';
 import { loadMyLessons, removeLesson, saveMyLessons, upsertLesson, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
 import { editorToCardPlan, editorToMarkdown, planToEditor, validateDraft, type EditorPlan } from '@/lib/plan-model';
@@ -42,7 +42,7 @@ function download(name: string, content: string | Blob, type = '') {
 }
 const freeTypeInput = (type: string | undefined) => {
   if (!type) return {};
-  const key = lessonTypeKey(type) ?? (type.startsWith('урок') ? type : undefined);
+  const key = lessonTypeKey(type) ?? (type in stagesByType ? type : undefined);
   return key ? { lessonType: key } : { notes: `Тип урока, выбранный учителем: «${type}».` };
 };
 

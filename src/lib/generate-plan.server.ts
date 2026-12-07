@@ -7,7 +7,7 @@ import { loadDigests, saveDigest } from './lesson-digests.server';
 import { SCENARIO_RULES, validateScenario } from './scenario-rules.server';
 
 export function buildSystemPrompt(duration: number = DEFAULT_DURATION) {
-  return LESSON_PLAN_SYSTEM_PROMPT + '\n' + METHODICAL_RULES + '\n\nДля одного выбранного урока верни только один JSON-объект плана по контракту раздела 9, без оболочки format/source/plans и без markdown-ограждений. Все обязательные содержательные строки заполни. Названия этапов и минуты точно соответствуют указанному ниже списку. Цель воспроизведи дословно. Не используй HTML. Не придумывай новые понятия. Если тип урока не входит в четыре перечисленных в промпте, следуй дополнительной схеме из входных данных. Этот урок длится ровно ' + duration + ' минут: перед ответом сложи durationMinutes всех этапов, сумма обязана быть ' + duration + '; сумма также должна совпадать с lesson.durationMinutes. Каждую формулу полностью заключай в \\( ... \\) или \\[ ... \\], не оставляй команд LaTeX вне этих границ. В каждом этапе сразу после заголовка «### N. Название» отдельной строкой пиши «**Цель этапа:** …» — одно предложение о том, чего достигают на этапе; затем блоки «**Деятельность учителя**», «**Деятельность учащихся**», «**Материалы:**». Блок «Результат этапа» не пиши. Действия учащихся описывай так, чтобы их можно было включить в сценарий учителя. Для урока открытия нового знания проблемная ситуация и постановка учебной задачи — два отдельных этапа; примеры с разбором включай в этап открытия нового знания; в самостоятельной работе дай основной вариант, дополнительный вариант повышенной сложности и ответы с пояснениями для самопроверки основного варианта; подсказки при ошибках включай во взаимопроверку; в рефлексии — «Светофор», запись в листе самооценки и указание на домашнее задание. В каждом этапе делай переносы строк перед заголовками и списками Markdown. Верни полноценные конкретные задания, решения и ответы в содержании. Излагай компактно, чтобы закончить JSON без обрыва.';
+  return LESSON_PLAN_SYSTEM_PROMPT + '\n' + METHODICAL_RULES + '\n\nТехнический контракт сервиса: requiredStages обязателен — используй точные названия, порядок и минуты его этапов. Этот урок длится ровно ' + duration + ' минут; сумма durationMinutes этапов и lesson.durationMinutes обязана быть ' + duration + '. Каждую формулу полностью заключай в \\( ... \\) или \\[ ... \\]. В каждом этапе строго последовательно заполни «**Цель этапа:** …», «**Деятельность учителя**», «**Деятельность учащихся**», «**Результат этапа:** …» и техническое поле редактора «**Материалы:** …». Верни один законченный JSON-объект без оболочек и внешнего текста.';
 }
 
 export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION): Promise<Plan> {
@@ -17,7 +17,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   const index = lessons.indexOf(lesson);
   const seriesNumbers = lessons.filter(l => l.unitTopic === lesson.unitTopic && l.lessonNumber < lesson.lessonNumber).map(l => l.lessonNumber);
   const digests = await loadDigests(seriesNumbers, subject, grade);
-  const context = {currentDate: new Date().toISOString().slice(0,10), subject, grade, lesson, previousLesson:lessons[index-1] ?? null, previousLesson2:lessons[index-2] ?? null, nextLesson:lessons[index+1] ?? null, nextLesson2:lessons[index+2] ?? null, ...buildLessonContext(lesson, digests)};
+  const context = {source_mode: 'catalog', currentDate: new Date().toISOString().slice(0,10), subject, grade, lesson, previousLesson:lessons[index-1] ?? null, previousLesson2:lessons[index-2] ?? null, nextLesson:lessons[index+1] ?? null, nextLesson2:lessons[index+2] ?? null, ...buildLessonContext(lesson, digests)};
   const apiKey = process.env['PENROUTER_API_KEY'];
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
   const stageSpec = stageSpecFor(lesson.lessonType, duration);
@@ -47,7 +47,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
 }
 
 export type FreeLessonInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined };
-export const FREE_LESSON_TYPES = ['урок открытия нового знания', 'урок закрепления знаний', 'урок применения знаний', 'урок контроля'];
+export const FREE_LESSON_TYPES = ['Изучение и освоение нового', 'Закрепление и применение', 'Систематизация и обобщение', 'Контроль и оценивание результатов'];
 
 /** Free mode: no reference row exists, so the topic and optional parameters come from the teacher. */
 export async function generateFreePlan(input: FreeLessonInput): Promise<Plan> {

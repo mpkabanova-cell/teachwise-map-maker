@@ -101,7 +101,7 @@ export function buildPlanDocument(p: EditorPlan) {
         ] }),
       ] }),
       ...scenario.map(paragraph => cell([paragraph])),
-      ...([['Действия учеников', s.students], ['Материалы', s.materials]] as const).flatMap(([label, value]) => [cell([new Paragraph({ children: [text(`${label}:`, { bold: true })], keepNext: true })]), ...rich(value || '<p>—</p>').map(paragraph => cell([paragraph]))]),
+      ...([['Действия учеников', s.students], ['Результат этапа', s.result], ['Материалы', s.materials]] as const).flatMap(([label, value]) => [cell([new Paragraph({ children: [text(`${label}:`, { bold: true })], keepNext: true })]), ...rich(value || '<p>—</p>').map(paragraph => cell([paragraph]))]),
       ...(i === p.stages.length - 1 && plainText(p.homework).trim() ? [cell([new Paragraph({ children: [text(`${L.homework}:`, { bold: true })], keepNext: true, spacing: { before: 120 } })]), ...rich(p.homework).map(paragraph => cell([paragraph]))] : []),
     ];
   });

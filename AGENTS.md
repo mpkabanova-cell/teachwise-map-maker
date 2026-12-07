@@ -20,9 +20,8 @@
 - Put all generated teaching tasks and student actions in stage scenarios and distribute unique legacy supplements on conversion; this keeps the editable document free of a repeated task appendix.
 - Flush all mounted editable fields into the current model before exports and persist pending drafts on pagehide; this preserves active edits independently of autosave timing.
 - Parse stage Markdown through stage-parts and retain teacher scenario, student actions, materials and result as separate editor fields; render both views and exports from those current fields so mode switches preserve edits.
-- Stages carry no "Результат этапа" block in generation, editor, card or exports; outcomes live only in the lesson-level planned results, per the user's methodology.
 - Use free mode (generateFreeLessonPlan, source_mode "free") when no reference exists for the subject/grade; it validates structure against stagesByType with a pseudo lesson and stores freeInput on the EditorPlan so stage regeneration reuses it.
-- LESSON_PLAN_SYSTEM_PROMPT mirrors the uploaded «Промпты_план_урока_1.docx», so homework is written inside the final stage's teacher activity and homework.content stays empty; the separate homework block shows only for older plans that have it.
+- Use the latest uploaded generation prompt: compact 2–4 stages with mandatory result and materials fields; homework stays in the final stage, homework.content empty, lessonContent a fixed compatibility sentence.
 - Take colors, Onest type, radii and spacing from the Figma «СберУм АП» tokens (--ds-* in src/styles.css); this keeps the UI matching the mockup.
 - Show mockup features the service lacks as disabled controls with a «Скоро» tooltip only; the user requires a 1:1 mockup without fake functionality.
 - Keep «Мои уроки» (class = parallel + «А», lessons, last class) in browser storage via my-lessons.ts, beside the drafts; older drafts register on load.
