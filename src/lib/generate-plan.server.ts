@@ -1,16 +1,18 @@
 import { getLessons, type Lesson } from './lesson-data';
 import { stagesByType, stageSpecFor, validateLessonPlan, DEFAULT_DURATION, type Plan } from './lesson-plan';
 import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.server';
+import { LEGACY_LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt-legacy.server';
+import type { PromptVersion } from './generation-api';
 import { createLessonGateway } from './lesson-gateway.server';
 import { buildLessonContext, checkAgainstContext, makeDigest } from './lesson-context';
 import { loadDigests, saveDigest } from './lesson-digests.server';
 import { SCENARIO_RULES, validateScenario } from './scenario-rules.server';
 
-export function buildSystemPrompt(duration: number = DEFAULT_DURATION) {
-  return LESSON_PLAN_SYSTEM_PROMPT + '\n' + METHODICAL_RULES + '\n\nТехнический контракт сервиса: requiredStages обязателен — используй точные названия, порядок и минуты его этапов. Этот урок длится ровно ' + duration + ' минут; сумма durationMinutes этапов и lesson.durationMinutes обязана быть ' + duration + '. Каждую формулу полностью заключай в \\( ... \\) или \\[ ... \\]. В каждом этапе строго последовательно заполни «**Цель этапа:** …», «**Деятельность учителя**», «**Деятельность учащихся**», «**Результат этапа:** …» и техническое поле редактора «**Материалы:** …». Верни один законченный JSON-объект без оболочек и внешнего текста.';
+export function buildSystemPrompt(duration: number = DEFAULT_DURATION, version: PromptVersion = 'v0712') {
+  return (version === 'old' ? LEGACY_LESSON_PLAN_SYSTEM_PROMPT : LESSON_PLAN_SYSTEM_PROMPT) + '\n' + METHODICAL_RULES + '\n\nТехнический контракт сервиса: requiredStages обязателен — используй точные названия, порядок и минуты его этапов. Этот урок длится ровно ' + duration + ' минут; сумма durationMinutes этапов и lesson.durationMinutes обязана быть ' + duration + '. Каждую формулу полностью заключай в \\( ... \\) или \\[ ... \\]. В каждом этапе строго последовательно заполни «**Цель этапа:** …», «**Деятельность учителя**», «**Деятельность учащихся**», «**Результат этапа:** …» и техническое поле редактора «**Материалы:** …». Верни один законченный JSON-объект без оболочек и внешнего текста.';
 }
 
-export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string): Promise<Plan> {
+export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string, promptVersion: PromptVersion = 'v0712'): Promise<Plan> {
   const lessons = getLessons(subject, grade);
   const lesson = lessons.find(l => l.lessonNumber === lessonNumber);
   if (!lesson) throw new Error('Урок не найден');
@@ -25,7 +27,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   const gateway = createLessonGateway(apiKey);
   let correction = '';
   for (let attempt=0; attempt<2; attempt++) {
-    const system = buildSystemPrompt(duration);
+    const system = buildSystemPrompt(duration, promptVersion);
     const wishesRule = notes ? '\n\nПожелания учителя переданы в teacherWishes. Учти их при составлении плана, если они не противоречат методическим правилам и техническому контракту.' : '';
     const raw = await gateway.stream(system + '\n\n' + SCENARIO_RULES + wishesRule, JSON.stringify({...context, durationMinutes:duration, requiredStages:stageSpec, correction}));
     if (!raw) throw new Error('Пустой ответ генератора');
@@ -47,7 +49,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   throw new Error('Не удалось проверить готовый план');
 }
 
-export type FreeLessonInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined };
+export type FreeLessonInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export const FREE_LESSON_TYPES = ['Изучение и освоение нового', 'Закрепление и применение', 'Систематизация и обобщение', 'Контроль и оценивание результатов'];
 
 /** Free mode: no reference row exists, so the topic and optional parameters come from the teacher. */
@@ -62,7 +64,7 @@ export async function generateFreePlan(input: FreeLessonInput): Promise<Plan> {
   const gateway = createLessonGateway(apiKey);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await gateway.stream(buildSystemPrompt(duration) + '\n\n' + SCENARIO_RULES + freeNote, JSON.stringify({ ...context, requiredStages, correction }));
+    const raw = await gateway.stream(buildSystemPrompt(duration, input.promptVersion) + '\n\n' + SCENARIO_RULES + freeNote, JSON.stringify({ ...context, requiredStages, correction }));
     if (!raw) throw new Error('Пустой ответ генератора');
     let plan: Plan;
     try { const cleaned = raw.replace(/^```(?:json)?\s*|\s*```$/g,'').replace(/\\+(?=(?:frac|dfrac|tfrac|cdot|times|div|left|right|text|operatorname|neq|leq|geq|sqrt|overline|begin|end|\(|\)|\[|\]))/g, '\\\\').replace(/(?<!\\)\\(?!["\\/bfnrtu])/g, '\\\\'); const parsed = JSON.parse(cleaned) as Plan & {plans?: Plan[]}; plan = parsed.plans?.[0] ?? parsed; }

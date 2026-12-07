@@ -1,7 +1,9 @@
 import type { Plan } from './lesson-plan';
 
-export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; notes?: string | undefined; durationMinutes?: number | undefined };
-export type FreeGenerationInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined };
+import type { PromptVersion } from './prompt-versions';
+export type { PromptVersion } from './prompt-versions';
+export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
+export type FreeGenerationInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export type GenerationInput = ReferenceGenerationInput | FreeGenerationInput;
 
 type GenerationMessage = { plan?: Plan; error?: string };

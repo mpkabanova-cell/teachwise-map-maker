@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { DsDropdown, useDismiss } from '@/components/ds-controls';
 import { getLessons, grades, lessonDisplayTitle, subjects, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, LESSON_DURATIONS } from '@/lib/lesson-plan';
+import { PROMPT_VERSIONS, type PromptVersion } from '@/lib/prompt-versions';
 import { LESSON_TYPE_OPTIONS, lessonTypeLabel } from '@/lib/lesson-types';
 
-export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; notes?: string | undefined; afterLessonNumber?: number | undefined };
+export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; notes?: string | undefined; promptVersion: PromptVersion; afterLessonNumber?: number | undefined };
 export type CreateLessonInitial = { subject?: string | undefined; grade?: string | undefined; lesson?: Lesson | undefined };
 
 const gradeOptions = grades.map(g => ({ value: g, label: String(Number.parseInt(g, 10)) }));
@@ -23,6 +24,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const [more, setMore] = useState(false);
   const [type, setType] = useState<string>();
   const [duration, setDuration] = useState(String(DEFAULT_DURATION));
+  const [prompt, setPrompt] = useState<PromptVersion>('v0712');
   const [wishes, setWishes] = useState('');
   const [suggest, setSuggest] = useState(false);
   const suggestRef = useDismiss(suggest, () => setSuggest(false));
@@ -38,7 +40,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const shownType = lesson ? lessonTypeLabel(lesson.lessonType) : type;
   const submit = () => {
     if (!valid || !subject || !grade) return;
-    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? lesson.lessonType : type, durationMinutes: Number(duration), notes: wishes.trim() || undefined, afterLessonNumber: needsAfter ? Number(after) : undefined });
+    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? lesson.lessonType : type, durationMinutes: Number(duration), notes: wishes.trim() || undefined, promptVersion: prompt, afterLessonNumber: needsAfter ? Number(after) : undefined });
   };
   return <div className="ds-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="create-lesson-title" className="ds-modal">
@@ -79,6 +81,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
       <div className="flex flex-col gap-6">
         <div className="flex justify-center py-1"><button type="button" className="ds-simple-brand-s" aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}{more ? 'Скрыть дополнительные настройки' : 'Показать дополнительные настройки'}</button></div>
         {more && <>
+          <div><span className="ds-label">Версия промпта</span><DsDropdown label="Версия промпта" value={prompt} options={PROMPT_VERSIONS.map(o => ({ value: o.value, label: o.label }))} onChange={v => setPrompt(v as PromptVersion)} /></div>
           <div>
             <label htmlFor="lesson-wishes" className="ds-label">Пожелания</label>
             <div className="relative">

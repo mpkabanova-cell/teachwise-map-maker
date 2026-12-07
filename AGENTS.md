@@ -26,3 +26,4 @@
 - Show mockup features the service lacks as disabled controls with a «Скоро» tooltip only; the user requires a 1:1 mockup without fake functionality.
 - Keep «Мои уроки» (class = parallel + «А», lessons, last class) in browser storage via my-lessons.ts, beside the drafts; older drafts register on load.
 - Map the mockup's lesson types onto stagesByType keys (lesson-types.ts); reference lessons keep their type, an unmapped choice goes to free generation as a note.
+- Offer prompt versions (prompt-versions.ts: «Версия 07.12» current, «Старая версия» legacy in lesson-prompt-legacy.server.ts) in the create dialog's extra settings and pass promptVersion to generation; validation stays the same for both.

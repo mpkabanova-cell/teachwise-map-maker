@@ -117,8 +117,8 @@ function Index() {
       const info: LessonInfo = { title: lessonDisplayTitle(l), subject: r.subject, grade: r.grade, lessonType: l.lessonType, durationMinutes: r.durationMinutes, goal: l.goal };
       const existing = loadDraft(id);
       show(id, info, false);
-      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes) return;
-      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes });
+      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && r.promptVersion === 'v0712') return;
+      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
       return;
     }
     const id = `free-${Date.now()}`;
@@ -127,7 +127,7 @@ function Index() {
     const notes = [type.notes, after && `Урок стоит в тематическом плане после урока ${after.lessonNumber} «${lessonDisplayTitle(after)}» (раздел «${after.unitTopic}»).`, r.notes].filter(Boolean).join(' ');
     commitStore(s => upsertLesson(s, { id, subject: r.subject, grade: r.grade, title: r.topic, afterLessonNumber: r.afterLessonNumber, createdAt: Date.now() }));
     show(id, { title: r.topic, subject: r.subject, grade: r.grade, lessonType: r.lessonType, durationMinutes: r.durationMinutes }, !after);
-    void generate(id, { subject: r.subject, grade: r.grade, topic: r.topic, ...(type.lessonType ? { lessonType: type.lessonType } : {}), ...(notes ? { notes } : {}), durationMinutes: r.durationMinutes });
+    void generate(id, { subject: r.subject, grade: r.grade, topic: r.topic, ...(type.lessonType ? { lessonType: type.lessonType } : {}), ...(notes ? { notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
   }
   function pickReference(l: Lesson) {
     const id = planIdOf(l);
