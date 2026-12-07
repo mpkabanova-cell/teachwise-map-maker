@@ -1,6 +1,6 @@
 import type { Plan } from './lesson-plan';
 
-export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; durationMinutes?: number | undefined };
+export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; notes?: string | undefined; durationMinutes?: number | undefined };
 export type FreeGenerationInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined };
 export type GenerationInput = ReferenceGenerationInput | FreeGenerationInput;
 

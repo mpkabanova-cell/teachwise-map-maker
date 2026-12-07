@@ -10,14 +10,14 @@ export function buildSystemPrompt(duration: number = DEFAULT_DURATION) {
   return LESSON_PLAN_SYSTEM_PROMPT + '\n' + METHODICAL_RULES + '\n\nТехнический контракт сервиса: requiredStages обязателен — используй точные названия, порядок и минуты его этапов. Этот урок длится ровно ' + duration + ' минут; сумма durationMinutes этапов и lesson.durationMinutes обязана быть ' + duration + '. Каждую формулу полностью заключай в \\( ... \\) или \\[ ... \\]. В каждом этапе строго последовательно заполни «**Цель этапа:** …», «**Деятельность учителя**», «**Деятельность учащихся**», «**Результат этапа:** …» и техническое поле редактора «**Материалы:** …». Верни один законченный JSON-объект без оболочек и внешнего текста.';
 }
 
-export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION): Promise<Plan> {
+export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string): Promise<Plan> {
   const lessons = getLessons(subject, grade);
   const lesson = lessons.find(l => l.lessonNumber === lessonNumber);
   if (!lesson) throw new Error('Урок не найден');
   const index = lessons.indexOf(lesson);
   const seriesNumbers = lessons.filter(l => l.unitTopic === lesson.unitTopic && l.lessonNumber < lesson.lessonNumber).map(l => l.lessonNumber);
   const digests = await loadDigests(seriesNumbers, subject, grade);
-  const context = {source_mode: 'catalog', currentDate: new Date().toISOString().slice(0,10), subject, grade, lesson, previousLesson:lessons[index-1] ?? null, previousLesson2:lessons[index-2] ?? null, nextLesson:lessons[index+1] ?? null, nextLesson2:lessons[index+2] ?? null, ...buildLessonContext(lesson, digests)};
+  const context = {source_mode: 'catalog', currentDate: new Date().toISOString().slice(0,10), subject, grade, lesson, teacherWishes: notes?.trim() || null, previousLesson:lessons[index-1] ?? null, previousLesson2:lessons[index-2] ?? null, nextLesson:lessons[index+1] ?? null, nextLesson2:lessons[index+2] ?? null, ...buildLessonContext(lesson, digests)};
   const apiKey = process.env['PENROUTER_API_KEY'];
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
   const stageSpec = stageSpecFor(lesson.lessonType, duration);
@@ -26,7 +26,8 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   let correction = '';
   for (let attempt=0; attempt<2; attempt++) {
     const system = buildSystemPrompt(duration);
-    const raw = await gateway.stream(system + '\n\n' + SCENARIO_RULES, JSON.stringify({...context, durationMinutes:duration, requiredStages:stageSpec, correction}));
+    const wishesRule = notes ? '\n\nПожелания учителя переданы в teacherWishes. Учти их при составлении плана, если они не противоречат методическим правилам и техническому контракту.' : '';
+    const raw = await gateway.stream(system + '\n\n' + SCENARIO_RULES + wishesRule, JSON.stringify({...context, durationMinutes:duration, requiredStages:stageSpec, correction}));
     if (!raw) throw new Error('Пустой ответ генератора');
     let plan: Plan;
     let cleaned = '';

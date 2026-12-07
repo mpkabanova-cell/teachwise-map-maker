@@ -47,7 +47,7 @@
   * { border-color: var(--color-border); }
   html { scroll-behavior: smooth; }
   body { background: var(--page-surround); color: var(--color-foreground); font-family: var(--font-sans); }
-  button, input { font: inherit; }
+  button, input, textarea { font: inherit; }
 }
 @layer components {
   .app-frame { padding: 0; }
@@ -213,6 +213,10 @@
   .ds-input input::placeholder, .ds-input [data-placeholder] { color: var(--ds-text-tertiary); }
   .ds-input:focus-within { box-shadow: inset 0 0 0 2px var(--ds-brand); }
   .ds-input:disabled { color: var(--ds-text-secondary); cursor: not-allowed; }
+  .ds-textarea { display: block; width: 100%; min-height: 128px; resize: vertical; padding: 16px 16px 36px; border: 0; border-radius: var(--ds-radius-medium); outline: none; background: var(--ds-bg-secondary); color: var(--ds-text-default); font-size: 16px; line-height: 24px; }
+  .ds-textarea::placeholder { color: var(--ds-text-tertiary); }
+  .ds-textarea:focus { box-shadow: inset 0 0 0 2px var(--ds-brand); }
+  .ds-textarea-counter { position: absolute; right: 16px; bottom: 12px; pointer-events: none; color: var(--ds-text-tertiary); font-size: 14px; line-height: 20px; }
   .ds-options { position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 4px); max-height: 280px; overflow-y: auto; padding: 8px 0; border-radius: 16px; background: var(--ds-bg-white); box-shadow: 0 8px 32px rgba(12, 17, 38, 0.12); }
   .ds-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; text-align: left; font-size: 16px; line-height: 24px; color: var(--ds-text-default); }
   .ds-option:hover, .ds-option[data-active] { background: var(--ds-bg-primary); }

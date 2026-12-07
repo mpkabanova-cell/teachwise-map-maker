@@ -9,6 +9,7 @@ const referenceInput = z.object({
   subject: z.string().trim().min(1).max(80),
   grade: z.string().trim().min(1).max(40),
   lessonNumber: z.number().int().min(1).max(170),
+  notes: z.string().trim().max(2000).optional(),
   durationMinutes: duration,
 });
 const freeInput = z.object({
@@ -30,7 +31,7 @@ export const Route = createFileRoute('/api/lesson-plan')({
       return generationStreamResponse(async () => {
         const { generatePlan, generateFreePlan } = await import('@/lib/generate-plan.server');
         return 'lessonNumber' in input
-          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes)
+          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes)
           : generateFreePlan(input);
       });
     },

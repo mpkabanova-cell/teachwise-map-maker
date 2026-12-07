@@ -35,6 +35,17 @@ describe('Учитель может выбрать урок алгебры дл�
       expect(await screen.findByText('Генерируем цели, задачи и план урока')).toBeDefined();
     });
   }
+  it('Пожелания из дополнительных настроек передаются вместе с уроком справочника', async () => {
+    const dialog = await openDialog();
+    await choose(dialog, 'Предмет', 'Алгебра');
+    await choose(dialog, 'Параллель', '7');
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Итоговая контрольная работа «Курс алгебры' } });
+    fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp('Часть 2.*102\\.') }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Пожелания' }), { target: { value: 'Добавь резервное задание' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
+    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: '7 класс', lessonNumber: 102, notes: 'Добавь резервное задание', durationMinutes: 45 }));
+  });
 });
 
 describe('Создание урока по своей теме', () => {
@@ -53,9 +64,11 @@ describe('Создание урока по своей теме', () => {
     await choose(dialog, 'Предмет', 'Биология');
     await choose(dialog, 'Параллель', '9');
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Строение клетки' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
     await choose(dialog, 'Длительность', '90 минут');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
+    expect(within(dialog).getByRole('button', { name: 'Скрыть дополнительные настройки' })).toBeDefined();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Пожелания' }), { target: { value: 'Добавь 3 задания для самостоятельной работы' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
-    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Биология', grade: '9 класс', topic: 'Строение клетки', durationMinutes: 90 }));
+    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Биология', grade: '9 класс', topic: 'Строение клетки', notes: 'Добавь 3 задания для самостоятельной работы', durationMinutes: 90 }));
   });
 });
