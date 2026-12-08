@@ -1,3 +1,6 @@
+/** The seventh methodology type: its stages are composed from two or more component types. */
+export const COMBINED_LESSON_TYPE = 'Комбинированный урок';
+
 /** Lesson types as named in the «Создание урока» mockup, mapped onto the compact methodology schemas. */
 export const LESSON_TYPE_OPTIONS: { label: string; key: string | undefined }[] = [
   { label: 'Мотивация и организация', key: 'Мотивация и организация учебной деятельности' },
@@ -6,6 +9,7 @@ export const LESSON_TYPE_OPTIONS: { label: string; key: string | undefined }[] =
   { label: 'Систематизация и обобщение', key: 'Систематизация и обобщение' },
   { label: 'Контроль и оценивание', key: 'Контроль и оценивание результатов' },
   { label: 'Анализ и корректировка', key: 'Анализ результатов и корректировка' },
+  { label: 'Комбинированный', key: COMBINED_LESSON_TYPE },
 ];
 
 const LEGACY: Record<string, string> = {

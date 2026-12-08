@@ -1,5 +1,6 @@
 import { getLessons, type Lesson } from './lesson-data';
-import { stagesByType, stageSpecFor, validateLessonPlan, DEFAULT_DURATION, type Plan } from './lesson-plan';
+import { stagesByType, stageSpecFor, validateLessonPlan, DEFAULT_DURATION, COMBINED_COMPONENT_TYPES, type Plan } from './lesson-plan';
+import { COMBINED_LESSON_TYPE } from './lesson-types';
 import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.server';
 import { LEGACY_LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt-legacy.server';
 import type { PromptVersion } from './generation-api';
@@ -62,10 +63,19 @@ export async function generateFreePlan(input: FreeLessonInput): Promise<Plan> {
   const duration = input.durationMinutes ?? DEFAULT_DURATION;
   const promptVersion = input.promptVersion ?? 'v0712';
   const schemas = promptVersion === 'old' ? legacyStagesByType : stagesByType;
-  const chosenType = input.lessonType && schemas[input.lessonType] ? input.lessonType : undefined;
-  const requiredStages = chosenType ? stageSpecFor(chosenType, duration, promptVersion) : Object.fromEntries(FREE_LESSON_TYPES.map(t => [t, stageSpecFor(t, duration, promptVersion)]));
+  // The new methodology has no fixed stage list for a combined lesson: it is composed from the component types.
+  const combined = promptVersion !== 'old' && input.lessonType === COMBINED_LESSON_TYPE;
+  const chosenType = input.lessonType && (schemas[input.lessonType] || combined) ? input.lessonType : undefined;
+  const requiredStages = chosenType && !combined
+    ? stageSpecFor(chosenType, duration, promptVersion)
+    : Object.fromEntries((combined ? COMBINED_COMPONENT_TYPES : FREE_LESSON_TYPES).map(t => [t, stageSpecFor(t, duration, promptVersion)]));
   const context = { source_mode: 'free', currentDate: new Date().toISOString().slice(0,10), subject: input.subject, grade: input.grade, lesson_topic: input.topic, lesson_type: chosenType ?? null, lesson_goal: input.goal || null, additional_context: input.notes || null, durationMinutes: duration };
-  const freeNote = `\n\nРежим free: справочника нет. lesson.number = null, section/quarter/week = null. lesson.title — точно «${input.topic}». ${chosenType ? `lesson.lessonType — точно «${chosenType}»; этапы и минуты — по requiredStages.` : `Выбери lesson.lessonType строго из ключей requiredStages (${FREE_LESSON_TYPES.join(', ')}) и используй этапы и минуты этого ключа.`} ${input.goal ? 'Цель урока воспроизведи дословно.' : 'Цель урока сформулируй сам.'} Длительность ровно ${duration} минут. Правила про дословную цель и запрет новых понятий из справочника здесь не действуют: новые понятия вводи только при дидактическом основании в рамках темы.`;
+  const typeNote = combined
+    ? `lesson.lessonType — точно «${COMBINED_LESSON_TYPE}». requiredStages содержит базовые последовательности составляющих типов: собери из них 3–4 укрупнённых этапа, не дублируя общие постановку задачи, актуализацию и подведение итогов; каждому дидактическому направлению отведи различимую содержательную деятельность и результат; названия бери из этапов составляющих типов или кратко объединяй их, не создавая абстрактных этапов «Общая работа». Не копируй этапы одного ключа целиком.`
+    : chosenType
+      ? `lesson.lessonType — точно «${chosenType}»; этапы и минуты — по requiredStages.`
+      : `Выбери lesson.lessonType строго из ключей requiredStages (${FREE_LESSON_TYPES.join(', ')}) и используй этапы и минуты этого ключа.`;
+  const freeNote = `\n\nРежим free: справочника нет. lesson.number = null, section/quarter/week = null. lesson.title — точно «${input.topic}». ${typeNote} ${input.goal ? 'Цель урока воспроизведи дословно.' : 'Цель урока сформулируй сам.'} Длительность ровно ${duration} минут. Правила про дословную цель и запрет новых понятий из справочника здесь не действуют: новые понятия вводи только при дидактическом основании в рамках темы.`;
   const gateway = createLessonGateway(apiKey);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -80,7 +90,8 @@ export async function generateFreePlan(input: FreeLessonInput): Promise<Plan> {
     plan.lesson = { ...(plan.lesson ?? {}), number: 0, title: input.topic, subject: input.subject, grade: input.grade, quarter: 0, week: 0, durationMinutes: plan.lesson?.durationMinutes ?? duration, lessonType: type } as Plan['lesson'];
     if (plan && typeof plan === 'object') plan = JSON.parse(JSON.stringify(plan, (_k, v) => typeof v === 'string' ? v.replace(/^ {2,}(?=\d+\.\s|\*\*)/gm, '').replace(/²/g, '^2').replace(/³/g, '^3') : v)) as Plan;
     const pseudo = { lessonNumber: 0, lessonTopic: input.topic, lessonType: type, goal: input.goal ?? '', keyConcepts: [], newConcepts: [], quarter: 0, week: 0, subject: input.subject, grade: input.grade } as unknown as Lesson;
-    const errors = schemas[type] ? validateLessonPlan(plan, pseudo, true, duration, promptVersion) : [`Тип урока должен быть одним из: ${FREE_LESSON_TYPES.join(', ')}`];
+    const typeAllowed = Boolean(schemas[type]) || (promptVersion !== 'old' && type === COMBINED_LESSON_TYPE);
+    const errors = typeAllowed ? validateLessonPlan(plan, pseudo, true, duration, promptVersion) : [`Тип урока должен быть одним из: ${FREE_LESSON_TYPES.join(', ')}`];
     if (errors.length === 0) return plan;
     console.warn('Free validation', attempt, errors);
     correction = `Исправь ошибки предыдущей генерации: ${errors.join('; ')}. Повтори генерацию целиком.`;

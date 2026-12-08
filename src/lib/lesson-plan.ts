@@ -1,6 +1,7 @@
 import { lessonDisplayTitle, findLesson, type Lesson } from './lesson-data';
 import katex from 'katex';
 import { legacyStagesByType } from './legacy-stage-schemas';
+import { COMBINED_LESSON_TYPE } from './lesson-types';
 import type { PromptVersion } from './prompt-versions';
 
 export type Stage = { id: string; durationMinutes: number; content: string };
@@ -33,6 +34,15 @@ export const stagesByType: Record<string, StageSchema> = {
   'урок контроля': control,
   'урок коррекции знаний': correction,
 };
+/** Base sequences a combined lesson is composed from (methodology section 4, types 1–6). */
+export const COMBINED_COMPONENT_TYPES = [
+  'Мотивация и организация учебной деятельности',
+  'Изучение и освоение нового',
+  'Закрепление и применение',
+  'Систематизация и обобщение',
+  'Контроль и оценивание результатов',
+  'Анализ результатов и корректировка',
+];
 /** Durations a teacher can choose in «Создание урока». */
 export const LESSON_DURATIONS = [35, 40, 45, 60, 90, 120] as const;
 export const DEFAULT_DURATION = 45;
@@ -58,13 +68,24 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
   if (p.lesson.number !== lesson.lessonNumber || p.lesson.title !== lesson.lessonTopic) errors.push('Номер или тема не совпадает со справочником');
   if (p.lesson.lessonType !== lesson.lessonType) errors.push('Тип урока не совпадает со справочником');
   if (p.lesson.durationMinutes !== duration) errors.push(`Длительность урока должна быть ${duration} минут`);
-  const schema = stageSpecFor(lesson.lessonType, duration, version);
-  if (!schema || !Array.isArray(p.lessonStages) || p.lessonStages.length !== schema.names.length) errors.push('Неверное число этапов');
+  // A combined lesson has no fixed stage list: its 3–4 stages are composed from the component types' base sequences.
+  const combined = version !== 'old' && lesson.lessonType === COMBINED_LESSON_TYPE;
+  const schema = combined ? undefined : stageSpecFor(lesson.lessonType, duration, version);
+  const stageCountOk = combined
+    ? Array.isArray(p.lessonStages) && p.lessonStages.length >= 3 && p.lessonStages.length <= 4
+    : Boolean(schema) && Array.isArray(p.lessonStages) && p.lessonStages.length === schema!.names.length;
+  if (!stageCountOk) errors.push(combined ? 'Комбинированный урок должен состоять из 3–4 этапов' : 'Неверное число этапов');
   else {
     p.lessonStages.forEach((stage, i) => {
       const content = stage.content ?? '';
-      if (!content.includes(`### ${i + 1}. ${schema.names[i]}`)) errors.push(`Неверное название этапа ${i + 1}`);
-      if (!Number.isInteger(stage.durationMinutes) || stage.durationMinutes <= 0 || stage.durationMinutes !== schema.minutes[i]) errors.push(`Неверная длительность этапа ${i + 1}`);
+      const minutesValid = Number.isInteger(stage.durationMinutes) && stage.durationMinutes > 0;
+      if (combined) {
+        if (!new RegExp(`### ${i + 1}\\. \\S`).test(content)) errors.push(`Неверное название этапа ${i + 1}`);
+        if (!minutesValid) errors.push(`Неверная длительность этапа ${i + 1}`);
+      } else {
+        if (!content.includes(`### ${i + 1}. ${schema!.names[i]}`)) errors.push(`Неверное название этапа ${i + 1}`);
+        if (!minutesValid || stage.durationMinutes !== schema!.minutes[i]) errors.push(`Неверная длительность этапа ${i + 1}`);
+      }
       if (!/^\*\*Цель этапа:\*\*\s*\S/m.test(content)) errors.push(`Нет цели этапа ${i + 1}`);
       if (!/^\*\*Деятельность учителя\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учителя в этапе ${i + 1}`);
       if (!/^\*\*Деятельность учащихся\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учащихся в этапе ${i + 1}`);
