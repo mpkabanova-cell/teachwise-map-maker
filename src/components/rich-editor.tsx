@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ElementType } from 'react';
 import katex from 'katex';
-import { Bold, Italic, Underline, Strikethrough, List, ListOrdered, Link2, Sigma } from 'lucide-react';
+import { Braces, Image as ImageIcon, Link2, List, ListOrdered, Minus, Radical, Strikethrough, Subscript, Superscript } from 'lucide-react';
+import aiOrb from '@/assets/ai-orb.webp.asset.json';
 import { Button } from '@/components/ui/button';
 
 const ALLOWED = new Set(['p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'span']);
@@ -109,7 +110,7 @@ export function FormatToolbar() {
       const sel = document.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !rootOf(sel.anchorNode)) { setPos(null); return; }
       const r = sel.getRangeAt(0).getBoundingClientRect();
-      setPos({ top: Math.max(8, r.top - 46), left: Math.min(window.innerWidth - 330, Math.max(8, r.left)) });
+      setPos({ top: Math.max(8, r.top - 60), left: Math.min(window.innerWidth - 580, Math.max(8, r.left)) });
     };
     const onClick = (e: MouseEvent) => {
       const span = (e.target as HTMLElement).closest?.<HTMLElement>('span[data-tex]');
@@ -136,20 +137,26 @@ export function FormatToolbar() {
     rootOf(math.span)?.dispatchEvent(new Event('input', { bubbles: true }));
     setMath(null);
   };
-  const B = ({ label, onDown, children }: { label: string; onDown: (e: React.MouseEvent) => void; children: React.ReactNode }) =>
-    <Button type="button" variant="ghost" size="icon" aria-label={label} title={label} onMouseDown={onDown} className="size-8">{children}</Button>;
+  const B = ({ label, onDown, children }: { label: string; onDown?: (e: React.MouseEvent) => void; children: React.ReactNode }) =>
+    <button type="button" aria-label={label} title={onDown ? label : 'Скоро'} disabled={!onDown} onMouseDown={onDown ?? (e => e.preventDefault())} className="ds-tool">{children}</button>;
   const err = math ? texError(math.tex) : null;
   return <>
-    {pos && <div role="toolbar" aria-label="Форматирование" className="fixed z-50 flex items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-lg" style={{ top: pos.top, left: pos.left }}>
-      <B label="Полужирный (Ctrl+B)" onDown={cmd('bold')}><Bold size={15} /></B>
-      <B label="Курсив (Ctrl+I)" onDown={cmd('italic')}><Italic size={15} /></B>
-      <B label="Подчёркнутый (Ctrl+U)" onDown={cmd('underline')}><Underline size={15} /></B>
-      <B label="Зачёркнутый" onDown={cmd('strikeThrough')}><Strikethrough size={15} /></B>
-      <span className="mx-1 h-5 w-px bg-border" />
-      <B label="Маркированный список" onDown={cmd('insertUnorderedList')}><List size={15} /></B>
-      <B label="Нумерованный список" onDown={cmd('insertOrderedList')}><ListOrdered size={15} /></B>
-      <B label="Ссылка" onDown={e => { e.preventDefault(); const url = window.prompt('Адрес ссылки', 'https://'); if (url && /^(https?:|mailto:)/i.test(url)) document.execCommand('createLink', false, url); }}><Link2 size={15} /></B>
-      <B label="Формула" onDown={insertFormula}><Sigma size={15} /></B>
+    {pos && <div role="toolbar" aria-label="Форматирование" className="ds-toolbar" style={{ top: pos.top, left: pos.left }} onMouseDown={e => e.preventDefault()}>
+      <B label="Полужирный (Ctrl+B)" onDown={cmd('bold')}><b>Ж</b></B>
+      <B label="Курсив (Ctrl+I)" onDown={cmd('italic')}><i>К</i></B>
+      <B label="Подчёркнутый (Ctrl+U)" onDown={cmd('underline')}><u>Ч</u></B>
+      <B label="Зачёркнутый" onDown={cmd('strikeThrough')}><Strikethrough size={18} strokeWidth={2} /></B>
+      <B label="Формула" onDown={insertFormula}><Radical size={18} strokeWidth={2} /></B>
+      <B label="Код"><Braces size={18} strokeWidth={2} /></B>
+      <B label="Надстрочный"><Superscript size={18} strokeWidth={2} /></B>
+      <B label="Подстрочный"><Subscript size={18} strokeWidth={2} /></B>
+      <B label="Изображение"><ImageIcon size={18} strokeWidth={2} /></B>
+      <span className="ds-tool-divider" />
+      <B label="Маркированный список" onDown={cmd('insertUnorderedList')}><List size={18} strokeWidth={2} /></B>
+      <B label="Нумерованный список" onDown={cmd('insertOrderedList')}><ListOrdered size={18} strokeWidth={2} /></B>
+      <B label="Ссылка" onDown={e => { e.preventDefault(); const url = window.prompt('Адрес ссылки', 'https://'); if (url && /^(https?:|mailto:)/i.test(url)) document.execCommand('createLink', false, url); }}><Link2 size={18} strokeWidth={2} /></B>
+      <B label="Разделитель"><Minus size={18} strokeWidth={2} /></B>
+      <B label="ИИ-помощник"><img src={aiOrb.url} alt="" width={24} height={24} /></B>
     </div>}
     {math && <div className="fixed z-50 w-80 rounded-lg border bg-popover p-3 shadow-lg" style={{ top: math.top, left: math.left }} role="dialog" aria-label="Изменить формулу">
       <label className="mb-1 block text-xs font-semibold text-muted-foreground">Формула (LaTeX), дробь: \frac{'{'}1{'}'}{'{'}2{'}'}</label>

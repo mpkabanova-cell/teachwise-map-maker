@@ -38,32 +38,32 @@ export function LessonSidebar({ store, subject, grade, onSubject, onGrade, selec
   const selectedUnit = units.find(u => u.rows.some(r => r.id === selectedId))?.name;
   const isOpen = (name: string) => open[name] ?? name === (selectedUnit ?? units[0]?.name);
   const card = (r: Row) => <button key={r.id} type="button" onClick={() => r.kind === 'ref' ? onPickReference(r.lesson) : onPickMine(r.lesson)} aria-current={selectedId === r.id ? 'true' : undefined} className="ds-lesson-card">
-    <span className="flex gap-1.5">{r.kind === 'ref' && <span className="shrink-0">{r.lesson.lessonNumber}.</span>}<span className="min-w-0">{titleOf(r)}</span></span>
+    <span className="flex gap-1">{r.kind === 'ref' && <span className="shrink-0">{r.lesson.lessonNumber}.</span>}<span className="min-w-0">{titleOf(r)}</span></span>
     {isPrepared(r.id) && <span className={`ds-lesson-meta ${r.kind === 'ref' ? '' : '!pl-0'}`}>Подготовлен</span>}
   </button>;
   const visibleUnits = units.map(u => ({ ...u, rows: u.rows.filter(match) })).filter(u => !q || u.rows.length);
   const flat = (reference.length ? [] : mine).map(l => ({ kind: 'mine' as const, lesson: l, id: l.id })).filter(match);
   const nothing = q && (reference.length ? !visibleUnits.length : !flat.length);
-  const dropdowns = (grades.length > 1 || subjects.length > 1) && <div className="flex gap-2">
-    {grades.length > 1 && <DsDropdown className="min-w-0 flex-1" label="Класс" value={grade} options={grades.map(g => ({ value: g, label: classLabel(g) }))} onChange={onGrade} />}
-    {subjects.length > 1 && <DsDropdown className="min-w-0 flex-1" label="Предмет" value={subject} options={subjects.map(s => ({ value: s, label: s }))} onChange={onSubject} />}
+  const dropdowns = grades.length > 0 && <div className="flex gap-2">
+    {<DsDropdown className="min-w-0 flex-1" label="Класс" value={grade} options={grades.map(g => ({ value: g, label: classLabel(g) }))} onChange={onGrade} />}
+    {subjects.length > 0 && <DsDropdown className="min-w-0 flex-1" label="Предмет" value={subject} options={subjects.map(s => ({ value: s, label: s }))} onChange={onSubject} />}
   </div>;
   return <aside className="ds-sidebar" aria-label="Мои уроки">
     <div className="flex items-center justify-between gap-3">
       <h2 className="ds-h4">Мои уроки</h2>
-      <button type="button" className="ds-simple-brand" onClick={onCreate}><Plus size={20} aria-hidden />Создать</button>
+      <button type="button" className="ds-simple-brand" onClick={onCreate}><Plus size={24} aria-hidden />Создать</button>
     </div>
-    {reference.length > 0 && <label className="ds-search"><Search size={20} aria-hidden className="shrink-0 text-ds-default" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по теме урока" aria-label="Поиск урока" />{query && <button type="button" aria-label="Очистить поиск" onClick={() => setQuery('')} className="shrink-0 text-ds-tertiary"><X size={20} aria-hidden /></button>}</label>}
-    {dropdowns}
+    <div className="flex flex-col gap-2"><label className="ds-search"><Search size={20} aria-hidden className="shrink-0 text-ds-default" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по теме урока" aria-label="Поиск урока" />{query && <button type="button" aria-label="Очистить поиск" onClick={() => setQuery('')} className="shrink-0 text-ds-tertiary"><X size={20} aria-hidden /></button>}</label>
+    {dropdowns}</div>
     {nothing ? <div className="ds-empty"><p className="ds-h3">Ничего не найдено</p><p className="text-base leading-6">Попробуйте другой запрос</p></div>
-      : <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
+      : <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {reference.length ? visibleUnits.map(u => {
           const expanded = q ? true : isOpen(u.name);
-          return <div key={u.name} className="flex flex-col gap-1">
+          return <div key={u.name} className="flex flex-col gap-2">
             <button type="button" className="ds-theme-title" aria-expanded={expanded} onClick={() => setOpen(o => ({ ...o, [u.name]: !expanded }))}>
               <span className="min-w-0 flex-1 text-left">{u.name} ({u.hours} {hoursWord(u.hours)})</span>{expanded ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}
             </button>
-            {expanded && <div className="flex flex-col gap-1 pl-2">{u.rows.map(card)}</div>}
+            {expanded && <div className="flex flex-col gap-2">{u.rows.map(card)}</div>}
           </div>;
         }) : flat.map(card)}
       </div>}

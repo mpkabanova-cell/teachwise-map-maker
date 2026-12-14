@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import { PlanEditor } from './plan-editor';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { LessonView } from './lesson-view';
 import { TechCard } from './tech-card';
 import { planToEditor } from '@/lib/plan-model';
 import type { Plan } from '@/lib/lesson-plan';
@@ -16,7 +16,9 @@ afterEach(cleanup);
 
 describe('В обоих режимах каждый этап содержит действия учителя, учеников, материалы и результат', () => {
   it('Учитель видит отдельные поля этапа в плане урока', () => {
-    render(<PlanEditor plan={planToEditor(plan)} update={() => {}} onRegenerate={() => {}} regenerating={false} canUndoRegenerate={false} onUndoRegenerate={() => {}} />);
+    const editor = planToEditor(plan);
+    render(<LessonView info={{ title: 'Числа', subject: 'Алгебра', grade: '7 класс', lessonType: editor.header.lessonType, durationMinutes: 45 }} plan={editor} status="ready" free={false} update={() => {}} onDownload={() => {}} onDelete={() => {}} onRegenerate={() => {}} regenerating={false} canUndoRegenerate={false} onUndoRegenerate={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть ход урока' }));
     expect(screen.getByLabelText('Действия учеников этапа 1').textContent).toBe('Сравнивают два числа в парах.');
     expect(screen.getByLabelText('Материалы этапа 1').textContent).toBe('Рабочий лист для каждой пары.');
     expect(screen.getByLabelText('Результат этапа 1').textContent).toBe('Объясняют порядок чисел на прямой.');

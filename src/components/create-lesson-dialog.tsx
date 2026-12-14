@@ -73,7 +73,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
           <p className="ds-body-s">В классе уже есть уроки. Укажите, после какого урока из плана поставить новый</p>
           <DsDropdown label="После какого урока" placeholder="Выберите тему урока" value={after} options={reference.map(l => ({ value: String(l.lessonNumber), label: `${l.lessonNumber}. ${lessonDisplayTitle(l)}` }))} onChange={setAfter} />
         </div>}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
           <div><span className="ds-label">Тип урока</span><DsDropdown label="Тип урока" placeholder="Выберите тип урока" value={shownType} options={typeOptions} disabled={Boolean(lesson)} onChange={setType} /></div>
           <div><span className="ds-label">Длительность</span><DsDropdown label="Длительность" value={duration} options={durationOptions} onChange={setDuration} /></div>
         </div>
@@ -91,7 +91,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
           </div>
           <div className="ds-dropzone">
             <div className="flex max-w-[480px] flex-col gap-1"><p className="text-base font-medium leading-6">Добавьте свои материалы. ИИ учтёт их при подготовке плана урока</p><p className="ds-body-s text-ds-secondary">Файл не должен весить больше 10 Мб.<br />Формат — docx, pdf, jpg, png</p></div>
-            <button type="button" disabled title="Скоро" className="ds-btn ds-btn-sm ds-btn-secondary">Выбрать файл</button>
+            <button type="button" disabled title="Скоро" className="ds-btn ds-btn-sm ds-btn-secondary ds-soon-ctl">Выбрать файл</button>
           </div>
         </>}
       </div>

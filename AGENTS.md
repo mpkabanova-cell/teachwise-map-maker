@@ -9,7 +9,7 @@
 - Keep the full approved methodology prompt and AI request in server-only modules; this protects the prompt/key and lets server-side validation reject malformed plans.
 - Use the same-origin streaming TanStack Start route for lesson generation and regeneration; heartbeat frames keep long validations connected while only complete server-validated plans reach teachers.
 - Rank lessons by the academic calendar (Mon–Fri teaching dates outside inclusive vacations, grade-1 break only for grade 1) without filtering any out; teachers keep the full syllabus and accurate lesson load.
-- Use the server-held PENROUTER_API_KEY with OpenRouter GPT-5.6 Luna (openai/gpt-5.6-luna) for streamed one-shot lesson generation and reject any plan whose stage durations do not total exactly the teacher's chosen duration (LESSON_DURATIONS; stage schemas scaled by scaleStageMinutes); this protects the key and prevents invalid plans from reaching teachers.
+- Use the server-held PENROUTER_API_KEY with OpenRouter GPT-6 Luna (openai/gpt-6-luna) for streamed one-shot lesson generation and reject any plan whose stage durations do not total exactly the teacher's chosen duration (LESSON_DURATIONS; stage schemas scaled by scaleStageMinutes); this protects the key and prevents invalid plans from reaching teachers.
 - Derive control-work display titles from the reference section without changing lessonTopic; this preserves exact source matching while making titles meaningful in the UI and downloads.
 - Pass the full passed-lesson list, forbidden future concepts, series position and digests of earlier series plans (stored server-only in lesson_plan_digests) to generation, and reject plans failing the context checks; this prevents repeated tasks and knowledge from later lessons.
 - Build the technological lesson card (form 1 of the uploaded «Положение о ТКУ») client-side from the already validated plan, without a second AI request, and export it as a Word-compatible HTML .doc with MathML formulas; this keeps the card consistent with the checked plan and costs no extra generation.
@@ -27,3 +27,4 @@
 - Keep «Мои уроки» (class = parallel + «А», lessons, last class) in browser storage via my-lessons.ts, beside the drafts; older drafts register on load.
 - Map the mockup's lesson types onto stagesByType keys (lesson-types.ts); reference lessons keep their type, an unmapped choice goes to free generation as a note.
 - Persist generationInput in editor drafts and use its promptVersion for generation, retries and adaptation; reloads must not silently switch methodology.
+- Edit the lesson in place on the lesson page (LessonView receives update); there is no separate edit screen, matching the «2.0.0 Lesson» mockup.

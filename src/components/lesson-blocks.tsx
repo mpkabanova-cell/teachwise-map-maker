@@ -1,5 +1,9 @@
-import { AlertCircle, ChevronDown, ChevronUp, Download, Copy, GripVertical, MoreVertical, Plus, Send, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { AlertCircle, Check, ChevronDown, ChevronUp, Download, Copy, GripVertical, MoreVertical, Send, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import materialsBg from '@/assets/materials-bg.webp.asset.json';
+import pitchdeck from '@/assets/material-pitchdeck.webp.asset.json';
+import tasks from '@/assets/material-tasks.webp.asset.json';
+import worksheet from '@/assets/material-worksheet.webp.asset.json';
 import { Editable } from '@/components/rich-editor';
 import { RichView, plainText } from '@/components/ds-controls';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -9,25 +13,33 @@ import { totalMinutes, type EditorPlan, type EditorStage } from '@/lib/plan-mode
 type Update = (fn: (p: EditorPlan) => EditorPlan) => void;
 const SOON = 'Скоро';
 
-/** «Chose Materials Block»: creation services are not connected yet, so every action is inactive. */
-export function MaterialsBlock({ plan }: { plan: EditorPlan | undefined }) {
-  const titles = plan?.materials.map(m => m.title) ?? ['Презентация', 'Рабочий лист', 'Домашние задания', 'Классная работа', 'Мотивирующее задание'];
-  const configurable = new Set(['Презентация', 'Рабочий лист', 'Мотивирующее задание']);
-  return <section aria-label="Материалы к уроку" className="pt-6">
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <h2 className="ds-h4">Материалы к уроку</h2>
-      <button type="button" disabled title={SOON} className="ds-simple-brand"><Plus size={20} aria-hidden />Загрузить своё</button>
+const MATERIALS = [
+  { title: 'Презентация', img: pitchdeck.url, style: { width: 183, right: -35, bottom: -18 }, checked: true },
+  { title: 'Интерактивные задания', img: tasks.url, style: { width: 163, right: -45, bottom: -51 }, checked: true },
+  { title: 'Рабочий лист', img: worksheet.url, style: { width: 175, right: -10, bottom: -2 }, checked: true },
+  { title: 'Мотивирующее задание', img: pitchdeck.url, style: { width: 183, right: -35, bottom: -18 }, checked: false },
+];
+/** «Chose Materials Block»: material services are not connected yet, so every control is inactive. */
+export function MaterialsBlock() {
+  return <section aria-label="Материалы к уроку" className="ds-materials">
+    <div className="ds-materials-bg" aria-hidden><img src={materialsBg.url} alt="" /><i /><i /><i /><i /></div>
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="ds-h4">Материалы к уроку</h2>
+        <button type="button" disabled title={SOON} className="ds-simple-brand">Загрузить своё</button>
+      </div>
+      <div className="ds-material-grid">
+        {MATERIALS.map(m => <div key={m.title} className="ds-material-card" title={SOON}>
+          <span className="ds-material-glow" aria-hidden />
+          <img src={m.img} alt="" style={m.style} />
+          <div className="flex items-start gap-2 p-4" role="checkbox" aria-checked={m.checked} aria-disabled="true" aria-label={m.title}>
+            <span className="ds-check" data-checked={m.checked ? '' : undefined}>{m.checked && <Check size={16} strokeWidth={2} aria-hidden />}</span>
+            <span className="text-base font-medium leading-6">{m.title}</span>
+          </div>
+        </div>)}
+      </div>
     </div>
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {titles.map(t => <div key={t} className="ds-material-card">
-        <h3 className="text-base font-medium leading-6">{t}</h3>
-        <div className="mt-6 flex items-center gap-2">
-          <button type="button" disabled title={SOON} className="ds-btn ds-btn-sm ds-btn-secondary !opacity-100 text-ds-default">Создать</button>
-          {configurable.has(t) && <button type="button" disabled title={SOON} className="ds-btn ds-btn-sm text-ds-secondary">Настроить</button>}
-        </div>
-      </div>)}
-      <button type="button" disabled title={SOON} className="flex min-h-[128px] items-center justify-center gap-2 rounded-[12px] border border-dashed border-ds-border text-base text-ds-default"><Plus size={20} aria-hidden />Создать ещё</button>
-    </div>
+    <button type="button" disabled title={SOON} className="ds-btn ds-btn-brand ds-soon-ctl w-[200px]">Подготовить урок</button>
   </section>;
 }
 
@@ -43,29 +55,17 @@ export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPl
   return <section className="ds-block" aria-label={title}>
     <div className="ds-block-head">
       <h2 className="ds-h3 flex min-w-0 flex-1 items-center gap-2">{title}{warning && <TooltipProvider delayDuration={0}><Tooltip><TooltipTrigger asChild><span tabIndex={0} aria-label={warning} className="inline-flex text-[#f5821f]"><AlertCircle size={20} aria-hidden fill="currentColor" stroke="white" /></span></TooltipTrigger><TooltipContent>{warning}</TooltipContent></Tooltip></TooltipProvider>}</h2>
-      <button type="button" className="ds-ghost" aria-expanded={open} aria-label={open ? 'Свернуть блок' : 'Развернуть блок'} onClick={() => setOpen(o => !o)}>{open ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}</button>
+      <button type="button" className="ds-ghost !p-0" aria-expanded={open} aria-label={open ? 'Свернуть блок' : 'Развернуть блок'} onClick={() => setOpen(o => !o)}>{open ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}</button>
     </div>
     {open && <div className="ds-block-body">
       {withGoal && <div className="ds-section"><h3 className="ds-h4">Цель урока</h3><Field edit={edit} label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
       <div className="ds-section"><h3 className="ds-h4">Задачи урока</h3><Field edit={edit} label="Задачи урока" html={plan.objectives} onChange={v => set(p => ({ ...p, objectives: v }))} /></div>
       <div className="ds-section"><h3 className="ds-h4">Планируемые результаты</h3>
-        {plan.results.map(r => <div key={r.id} className="ds-group"><h4 className="ds-group-label">{r.label}</h4><Field edit={edit} label={`${r.label} результаты`} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
+        {plan.results.map(r => <div key={r.id} className="ds-group"><h4 className="ds-h5">{r.label}</h4><Field edit={edit} label={`${r.label} результаты`} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
       </div>
       <div className="ds-section"><h3 className="ds-h4">Основные понятия</h3><Field edit={edit} label="Основные понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} /></div>
     </div>}
   </section>;
-}
-
-/** «Lesson Plan Header»: «Ход урока» with the total minutes badge; the body is the list of «Plan step». */
-export function PlanHeader({ total, over, open, onToggle, actions }: { total: number; over: boolean; open: boolean; onToggle: () => void; actions?: ReactNode }) {
-  return <div className="ds-plan-header">
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
-      <h2 className="ds-h4 whitespace-nowrap">Ход урока</h2>
-      <span className={`ds-badge ${over ? 'ds-badge-danger' : ''}`}>{total} минут</span>
-      {actions}
-    </div>
-    <button type="button" className="ds-ghost" aria-expanded={open} aria-label={open ? 'Свернуть ход урока' : 'Развернуть ход урока'} onClick={onToggle}>{open ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}</button>
-  </div>;
 }
 
 /** Stage minutes: digits only, at most 99; the word «мин» is not editable. */
@@ -115,7 +115,7 @@ export type DownloadKind = 'word' | 'card' | 'markdown' | 'json';
 /** «⋮» menu of a lesson: download, assign, copy, delete. */
 export function LessonMenu({ disabled, onDownload, onDelete, canCard, trigger = 'vertical' }: { disabled?: boolean; onDownload: (k: DownloadKind) => void; onDelete: () => void; canCard: boolean; trigger?: 'vertical' | 'horizontal' }) {
   return <DropdownMenu modal={false}>
-    <DropdownMenuTrigger asChild disabled={disabled}><button type="button" className="ds-icon-btn" aria-label="Действия с уроком"><MoreVertical size={20} aria-hidden className={trigger === 'horizontal' ? 'rotate-90' : ''} /></button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild disabled={disabled}><button type="button" className="ds-icon-btn ds-btn-outline" aria-label="Действия с уроком"><MoreVertical size={20} aria-hidden className={trigger === 'horizontal' ? 'rotate-90' : ''} /></button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="ds-menu border-0 p-2">
       <DropdownMenuSub>
         <DropdownMenuSubTrigger className="ds-menu-item"><Download size={20} aria-hidden />Скачать материалы</DropdownMenuSubTrigger>

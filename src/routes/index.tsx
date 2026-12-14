@@ -1,13 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { Bell, ChevronDown, Infinity as InfinityIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { CreateLessonDialog, type CreateLessonInitial, type CreateLessonRequest } from '@/components/create-lesson-dialog';
 import { plainText } from '@/components/ds-controls';
 import type { DownloadKind } from '@/components/lesson-blocks';
 import { LessonSidebar } from '@/components/lesson-sidebar';
 import { LessonView, type LessonInfo } from '@/components/lesson-view';
-import { PlanEditor } from '@/components/plan-editor';
 import { FormatToolbar } from '@/components/rich-editor';
 import { techCardWordFile } from '@/components/tech-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -19,7 +18,9 @@ import { COMBINED_LESSON_TYPE, lessonTypeKey } from '@/lib/lesson-types';
 import { loadMyLessons, removeLesson, saveMyLessons, upsertLesson, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
 import { editorToCardPlan, editorToMarkdown, planToEditor, validateDraft, type EditorPlan } from '@/lib/plan-model';
 import { createAutosave, deleteDraft, hasDraft, listDraftIds, loadDraft, saveDraft } from '@/lib/plan-storage';
-import logoMark from '@/assets/logo-book-steps.png';
+import aiOrb from '@/assets/ai-orb.webp.asset.json';
+import avatar from '@/assets/avatar.png.asset.json';
+import logo from '@/assets/logo-ap.png.asset.json';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
@@ -55,7 +56,6 @@ function Index() {
   const [generating, setGenerating] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<Set<string>>(new Set());
   const requests = useRef(new Map<string, GenerationInput>());
-  const [mode, setMode] = useState<'view' | 'edit'>('view');
   const [dialog, setDialog] = useState<CreateLessonInitial>();
   const [regenerating, setRegenerating] = useState(false);
   const [adapting, setAdapting] = useState(false);
@@ -91,7 +91,7 @@ function Index() {
   }
   function show(id: string, info: LessonInfo, free: boolean) {
     autosave.flush();
-    activeId.current = id; setActive({ id, info, free }); setMode('view'); setPreviousStages(undefined);
+    activeId.current = id; setActive({ id, info, free }); setPreviousStages(undefined);
     const d = loadDraft(id); setPlan(d ?? undefined);
     setCur({ subject: info.subject, grade: info.grade });
   }
@@ -167,7 +167,7 @@ function Index() {
   function doDelete() {
     if (!active) return;
     deleteDraft(active.id); commitStore(s => removeLesson(s, active.id));
-    activeId.current = undefined; setActive(undefined); setPlan(undefined); setMode('view'); setConfirmDelete(false);
+    activeId.current = undefined; setActive(undefined); setPlan(undefined); setConfirmDelete(false);
     toast.success('Урок удалён');
   }
   async function regenerateStages() {
@@ -206,27 +206,27 @@ function Index() {
   const status: 'loading' | 'error' | 'ready' = active && generating.has(active.id) ? 'loading' : plan ? 'ready' : 'error';
   const deleteDialog = <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Удалить урок?</AlertDialogTitle><AlertDialogDescription>План урока и все правки будут удалены без возможности восстановления.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Отменить</AlertDialogCancel><AlertDialogAction onClick={doDelete} className="bg-[#fa3448] hover:bg-[#fa3448]/90">Удалить</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
 
-  if (mode === 'edit' && plan && active) return <><Toaster position="top-center" /><FormatToolbar />
-    <PlanEditor key={`${plan.id}-${editorKey}`} plan={plan} update={update} free={active.free} onBack={() => { current(); autosave.flush(); setMode('view'); }} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)}
-      onRegenerate={regenerateStages} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
-      onAdapt={adapt} adapting={adapting} />
-    {deleteDialog}</>;
-
-  const nav = ['Материалы', 'Проведение урока', 'Анализ уроков', 'Обучение и вебинары'];
-  return <div className="min-h-screen bg-background"><Toaster position="top-center" />
+  const nav: Array<[string, boolean]> = [['Уроки', true], ['Материалы', false], ['Анализ результатов', true], ['Аналитика', true], ['Обучение и вебинары', false], ['Тестовые сервисы', false], ['Администрирование', false]];
+  return <div className="ds-page"><Toaster position="top-center" /><FormatToolbar />
     <header className="ds-header">
-      <span className="flex items-center gap-2"><img src={logoMark} alt="" width={36} height={36} className="h-9 w-9 shrink-0" /><span className="ds-body-s font-medium leading-tight">Ассистент<br />Преподавателя</span></span>
-      <nav className="mx-auto hidden items-center gap-6 lg:flex" aria-label="Разделы">
-        <span className="ds-nav-item" title="Скоро" aria-disabled="true"><Sparkles size={18} aria-hidden className="text-ds-brand" />ИИ-помощник</span>
-        {nav.map(n => <span key={n} className="ds-nav-item" title="Скоро" aria-disabled="true">{n}{(n === 'Проведение урока' || n === 'Анализ уроков') && <ChevronDown size={20} aria-hidden />}</span>)}
-        <span className="ds-nav-item" title="Скоро" aria-disabled="true">Beta</span>
+      <img src={logo.url} alt="Ассистент преподавателя" width={144} height={46} className="h-[46px] w-auto shrink-0 -mt-[3px]" />
+      <nav className="ds-header-menu" aria-label="Разделы">
+        <span className="ds-nav-item" title="Скоро" aria-disabled="true"><img src={aiOrb.url} alt="" width={20} height={20} />ИИ-помощник</span>
+        {nav.map(([n, more]) => <span key={n} className="ds-nav-item" title={n === 'Уроки' ? undefined : 'Скоро'} aria-disabled={n === 'Уроки' ? undefined : 'true'} aria-current={n === 'Уроки' ? 'page' : undefined}>{n}{more && <ChevronDown size={16} aria-hidden />}</span>)}
       </nav>
+      <div className="flex items-center gap-2">
+        <span className="ds-nav-item text-ds-brand" title="Скоро" aria-disabled="true"><InfinityIcon size={20} aria-hidden /></span>
+        <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-white" title="Скоро" aria-disabled="true"><Bell size={20} aria-hidden /></span>
+        <img src={avatar.url} alt="" width={40} height={40} className="h-10 w-10 rounded-[8.57px] object-cover" />
+      </div>
     </header>
     <div className="ds-layout">
       <LessonSidebar store={store} subject={cur.subject} grade={cur.grade} onGrade={g => { const subs = store.lessons.filter(l => l.grade === g).map(l => l.subject); setCur({ grade: g, subject: subs.includes(cur.subject ?? '') ? cur.subject : subs[0] }); }} onSubject={s => setCur(c => ({ ...c, subject: s }))}
         selectedId={active?.id} isPrepared={isPrepared} planIdOf={planIdOf} onPickReference={pickReference} onPickMine={pickMine} onCreate={() => setDialog({ subject: cur.subject, grade: cur.grade })} />
       <div className="ds-preview">
-        {active ? <LessonView key={active.id} info={active.info} plan={plan} status={status} free={active.free} onRetry={retry} onEdit={() => setMode('edit')} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)} />
+        {active ? <LessonView key={`${active.id}-${editorKey}`} info={active.info} plan={plan} status={status} free={active.free} update={update} onRetry={retry} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)}
+          onRegenerate={() => void regenerateStages()} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
+          onAdapt={() => void adapt()} adapting={adapting} />
           : <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><h1 className="ds-h3">Выберите урок</h1><p className="text-base leading-6 text-ds-secondary">Откройте урок в списке «Мои уроки» или создайте новый</p><button type="button" className="ds-btn ds-btn-brand min-w-[220px]" onClick={() => setDialog({ subject: cur.subject, grade: cur.grade })}>Создать урок</button></div>}
       </div>
     </div>
