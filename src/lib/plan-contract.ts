@@ -1,0 +1,64 @@
+import { z } from 'zod';
+import type { Plan } from './lesson-plan';
+
+/** Section 9 of the current methodology: the only shape the model may return. */
+const text = z.string().trim().min(1);
+const modelStage = z.object({ title: text, durationMinutes: z.number().int().positive(), goal: text, teacherActivity: text, studentActivity: text, result: text, materials: z.array(z.string()) }).strict();
+export const modelPlanSchema = z.object({
+  goal: text,
+  objectives: z.array(text).min(1),
+  plannedResults: z.object({ subject: z.array(text).min(1) }).strict(),
+  concepts: z.array(z.string()),
+  stages: z.array(modelStage).min(1),
+}).strict();
+export type ModelPlan = z.infer<typeof modelPlanSchema>;
+export type PlanMeta = Plan['lesson'];
+
+/** Returns the checked contract object, or messages the model can act on in a correction request. */
+export function parseModelPlan(value: unknown): { plan: ModelPlan; errors: [] } | { plan: undefined; errors: string[] } {
+  const parsed = modelPlanSchema.safeParse(value);
+  if (parsed.success) return { plan: parsed.data, errors: [] };
+  const errors = parsed.error.issues.map(issue => {
+    const path = issue.path.join('.') || 'объект';
+    if (issue.code === 'unrecognized_keys') return `Лишние поля в ${path}: ${issue.keys.join(', ')}`;
+    if (issue.code === 'invalid_type' && issue.received === 'undefined') return `Нет обязательного поля ${path}`;
+    return `Неверное значение поля ${path}`;
+  });
+  return { plan: undefined, errors: [...new Set(errors)].slice(0, 12) };
+}
+
+const FIELD_LABEL = /\*\*(?:Цель этапа|Деятельность учителя|Деятельность учащихся|Материалы|Результат этапа):?\*\*:?/gi;
+/** Model strings must not carry the editor's field labels or the markup quirks the editor cannot render. */
+const clean = (value: string) => value.replace(/\r\n/g, '\n').replace(FIELD_LABEL, '').replace(/^ {2,}(?=\d+\.\s|\*\*)/gm, '').replace(/²/g, '^2').replace(/³/g, '^3').trim();
+const oneLine = (value: string) => clean(value).replace(/\s*\n\s*/g, ' ');
+const cell = (value: string) => oneLine(value).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\|/g, '/').replace(/;\s*/g, ', ');
+const unique = (items: string[]) => [...new Set(items.map(cell).filter(Boolean))];
+
+/** Maps the model's contract object onto the stored Markdown plan; the service supplies every lesson constant. */
+export function modelPlanToPlan(model: ModelPlan, meta: PlanMeta): Plan {
+  return {
+    lesson: { ...meta },
+    goal: { content: `## Цель урока\n\n${oneLine(model.goal)}` },
+    objectives: { content: `## Задачи урока\n\n${unique(model.objectives).map((item, i) => `${i + 1}. ${item}`).join('\n')}` },
+    plannedResults: { title: '## Планируемые результаты', table: `| Группа результатов | Содержание |\n|---|---|\n| Предметные | ${unique(model.plannedResults.subject).join('; ')} |` },
+    keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${unique(model.concepts).join('; ') || '—'} | — |` },
+    prerequisites: { title: '## Опорные знания и умения', content: '' },
+    lessonStages: model.stages.map((stage, i) => {
+      const materials = stage.materials.map(oneLine).filter(Boolean);
+      return {
+        id: `stage-${i + 1}`,
+        durationMinutes: stage.durationMinutes,
+        content: [
+          `### ${i + 1}. ${oneLine(stage.title).replace(/^\d+[.)]\s*/, '')}`,
+          `**Цель этапа:** ${oneLine(stage.goal)}`,
+          `**Деятельность учителя**\n\n${clean(stage.teacherActivity)}`,
+          `**Деятельность учащихся**\n\n${clean(stage.studentActivity)}`,
+          `**Результат этапа:** ${oneLine(stage.result)}`,
+          `**Материалы:**\n\n${materials.length ? materials.map(m => `- ${m}`).join('\n') : '—'}`,
+        ].join('\n\n'),
+      };
+    }),
+    lessonContent: { title: '## Содержание урока', content: 'Содержание распределено по этапам урока.' },
+    homework: { content: '' },
+  };
+}

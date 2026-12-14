@@ -54,7 +54,7 @@ it('validates old detailed stages without imposing current materials or compact 
   const plan = planFixture(lesson, 'old');
   expect(plan.lessonStages).toHaveLength(8);
   expect(validateLessonPlan(plan, lesson, false, 45, 'old')).toEqual([]);
-  expect(validateLessonPlan(plan, lesson, false, 45, 'v0712')).toContain('Неверное число этапов');
+  expect(validateLessonPlan(plan, lesson, false, 45, 'v0712')).toContain('Нет материалов этапа 1');
 });
 it('keeps the old methodology for catalog generation, including lesson 39', async () => {
   vi.stubEnv('PENROUTER_API_KEY', 'test-key');
@@ -75,11 +75,58 @@ it('keeps the old methodology for free generation', async () => {
   expect(result.lessonStages).toHaveLength(8);
   expect(stream.mock.calls[0]?.[0]).toBe(LEGACY_LESSON_PLAN_SYSTEM_PROMPT);
 });
-it('keeps the current compact methodology unchanged', async () => {
+const contractAnswer = (titles: string[], minutes: number[]) => ({
+  goal: 'Научиться применять способ.', objectives: ['Применить способ.', 'Проверить результат.'],
+  plannedResults: { subject: ['Решать задачи изученным способом'] }, concepts: ['способ'],
+  stages: titles.map((title, i) => ({ title, durationMinutes: minutes[i] ?? 0, goal: 'Проверить способ.', teacherActivity: 'Предложите задачу.', studentActivity: 'Решают задачу и объясняют решение.', result: 'Получен и проверен ответ.', materials: i === 0 ? ['Рабочий лист'] : [] })),
+});
+it('exchanges catalog data with the model by the current contract', async () => {
   vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const lesson = lessonFixture();
-  stream.mockResolvedValue(JSON.stringify(planFixture(lesson, 'v0712')));
+  const spec = stageSpecFor(lesson.lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   const result = await generatePlan(1);
-  expect(result.lessonStages).toHaveLength(4);
   expect(stream).toHaveBeenCalledTimes(1);
+  const input = JSON.parse(String(stream.mock.calls[0]?.[1])) as Record<string, unknown> & { reference: { id: string; lessonGoal: string }; courseProgram: { id: string }[] };
+  expect(input).toMatchObject({ operation: 'generate', source_mode: 'catalog', topic: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, additionalPrompt: null, basePlan: null });
+  expect(input.reference.lessonGoal).toBe(lesson.goal);
+  expect(input.courseProgram).toHaveLength(getLessons('Математика', '6 класс').length);
+  expect(input.courseProgram[0]?.id).toBe(input.reference.id);
+  expect(result.lessonStages).toHaveLength(8);
+  expect(result.lesson).toMatchObject({ number: 1, title: lesson.lessonTopic, lessonType: lesson.lessonType, durationMinutes: 45 });
+  expect(result.homework.content).toBe('');
+  expect(result.lessonStages[0]?.content).toContain('**Материалы:**\n\n- Рабочий лист');
+  expect(result.lessonStages[1]?.content).toContain('**Материалы:**\n\n—');
+});
+it('marks changed catalog parameters as adaptation and passes the wishes', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const spec = stageSpecFor(lessonFixture().lessonType, 60)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  await generatePlan(1, 'Математика', '6 класс', 60, 'Больше работы в парах');
+  expect(JSON.parse(String(stream.mock.calls[0]?.[1]))).toMatchObject({ operation: 'adapt', durationMinutes: 60, additionalPrompt: 'Больше работы в парах' });
+});
+it('asks for a correction when the answer has fields outside the contract', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
+  const good = contractAnswer(spec.names, spec.minutes);
+  stream.mockResolvedValueOnce(JSON.stringify({ ...good, homework: 'Решить задачи' })).mockResolvedValueOnce(JSON.stringify(good));
+  await generatePlan(1);
+  expect(stream).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(stream.mock.calls[1]?.[1])).correction).toContain('Лишние поля');
+});
+it('rejects an answer whose stage minutes do not total the chosen duration', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes.map((m, i) => i === 0 ? m + 1 : m))));
+  await expect(generatePlan(1)).rejects.toThrow('Не удалось проверить готовый план');
+});
+it('sends a free topic without a chosen type as a combined lesson', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(['Мотивация и постановка цели', 'Открытие нового знания', 'Первичное закрепление', 'Самостоятельная работа', 'Подведение итогов и рефлексия'], [5, 15, 10, 10, 5])));
+  const result = await generateFreePlan({ subject: 'Астрономия', grade: '10 класс', topic: 'Фазы Луны', goal: 'Объяснять смену фаз' });
+  const input = JSON.parse(String(stream.mock.calls[0]?.[1]));
+  expect(input).toMatchObject({ operation: 'generate', source_mode: 'free', topic: 'Фазы Луны', lessonType: 'Комбинированный', reference: null, courseProgram: null, requiredStages: null });
+  expect(input.additionalPrompt).toContain('Объяснять смену фаз');
+  expect(result.lesson.lessonType).toBe('Комбинированный урок');
+  expect(result.lessonStages).toHaveLength(5);
 });

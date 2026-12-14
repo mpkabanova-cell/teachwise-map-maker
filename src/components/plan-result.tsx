@@ -92,7 +92,7 @@ export function PlanResult({ plan }: { plan: Plan }) {
       )}</div> : <RichText>{plan.plannedResults.table}</RichText>}
     </ResultSection>
     <ResultSection id="section-4" title="Понятия урока"><div className="concept-grid"><div><h3>Основные понятия</h3><ResultList text={concepts || '—'} /></div><div><h3>Новые понятия</h3><ResultList text={newConcepts} /></div></div></ResultSection>
-    <ResultSection id="section-5" title="Опорные знания и умения"><RichText>{withoutTitle(plan.prerequisites.content, 'Опорные знания и умения')}</RichText></ResultSection>
+    {plan.prerequisites?.content?.trim() ? <ResultSection id="section-5" title="Опорные знания и умения"><RichText>{withoutTitle(plan.prerequisites.content, 'Опорные знания и умения')}</RichText></ResultSection> : null}
     <ResultSection id="section-6" title="Ход урока">{plan.lessonStages.map((stage, i) => <StageView key={stage.id || i} stage={stage} />)}</ResultSection>
     <ResultSection id="section-7" title="Содержание урока"><RichText className="result-content" definitions>{withoutTitle(plan.lessonContent.content, 'Содержание урока')}</RichText></ResultSection>
     <ResultSection id="section-8" title="Домашнее задание"><RichText>{withoutTitle(plan.homework.content, 'Домашнее задание')}</RichText></ResultSection>

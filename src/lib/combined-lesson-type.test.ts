@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Lesson } from './lesson-data';
-import { COMBINED_COMPONENT_TYPES, stageSpecFor, validateLessonPlan, type Plan } from './lesson-plan';
+import { stageSpecFor, validateLessonPlan, type Plan } from './lesson-plan';
 import { COMBINED_LESSON_TYPE, LESSON_TYPE_OPTIONS, lessonTypeKey, lessonTypeLabel } from './lesson-types';
 
 const combinedLesson = {
@@ -16,7 +16,7 @@ const stage = (n: number, title: string, minutes: number) => ({
 
 const planWith = (stages: Plan['lessonStages']): Plan => ({
   lesson: { number: 0, title: combinedLesson.lessonTopic, subject: 'Математика', grade: '6 класс', section: '', lessonType: COMBINED_LESSON_TYPE, durationMinutes: 45, quarter: 0, week: 0 },
-  goal: { content: '' },
+  goal: { content: 'Научиться складывать дроби с разными знаменателями.' },
   objectives: { content: 'Задачи урока: закрепить способ сложения дробей.' },
   plannedResults: { title: 'Планируемые результаты', table: '| Предметные | Складывать и вычитать дроби |' },
   keyConcepts: { title: 'Основные понятия', table: '| Основные понятия | Дробь |\n| Новые понятия | — |' },
@@ -40,7 +40,7 @@ describe('combined lesson type', () => {
 
   it('rejects a combined plan with too few stages', () => {
     const plan = planWith([stage(1, 'Постановка задачи и актуализация', 10), stage(2, 'Освоение и применение способа', 35)]);
-    expect(validateLessonPlan(plan, combinedLesson, true, 45)).toContain('Комбинированный урок должен состоять из 3–4 этапов');
+    expect(validateLessonPlan(plan, combinedLesson, true, 45)).toContain('Комбинированный урок должен состоять из 3–8 этапов');
   });
 
   it('rejects a combined plan whose stage minutes do not total the duration', () => {
@@ -53,11 +53,10 @@ describe('combined lesson type', () => {
     expect(stageSpecFor(COMBINED_LESSON_TYPE, 45, 'old')?.names).toHaveLength(6);
   });
 
-  it('offers every component type with base sequences totaling the chosen duration', () => {
-    expect(COMBINED_COMPONENT_TYPES).toHaveLength(6);
-    for (const type of COMBINED_COMPONENT_TYPES) {
-      const minutes = stageSpecFor(type, 45)?.minutes ?? [];
-      expect(minutes.reduce((s, m) => s + m, 0)).toBe(45);
-    }
+  it('accepts up to eight composed stages and rejects more', () => {
+    const eight = Array.from({ length: 8 }, (_, i) => stage(i + 1, `Этап работы ${i + 1}`, i === 0 ? 10 : 5));
+    expect(validateLessonPlan(planWith(eight), combinedLesson, true, 45)).toEqual([]);
+    const nine = Array.from({ length: 9 }, (_, i) => stage(i + 1, `Этап работы ${i + 1}`, 5));
+    expect(validateLessonPlan(planWith(nine), combinedLesson, true, 45)).toContain('Комбинированный урок должен состоять из 3–8 этапов');
   });
 });

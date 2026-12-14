@@ -9,7 +9,7 @@ export function createLessonGateway(apiKey: string) {
       const response = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, stream: true, usage: { include: true }, max_tokens: 8000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        body: JSON.stringify({ model: MODEL, stream: true, usage: { include: true }, max_tokens: 12000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { message?: string }; message?: string } | null;

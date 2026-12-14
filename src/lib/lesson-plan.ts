@@ -11,14 +11,18 @@ export type Plan = {
 };
 
 type StageSchema = { names: string[]; minutes: number[] };
-const motivation: StageSchema = { names: ['Мотивирование', 'Постановка целей и учебных задач', 'Планирование деятельности'], minutes: [10, 15, 20] };
-const learning: StageSchema = { names: ['Постановка учебной задачи', 'Актуализация изученного', 'Освоение и первичное применение нового', 'Подведение итогов и рефлексия'], minutes: [5, 7, 28, 5] };
-const practice: StageSchema = { names: ['Постановка задачи урока', 'Актуализация изученного', 'Работа с изученным', 'Подведение итогов и рефлексия'], minutes: [4, 6, 30, 5] };
-const generalization: StageSchema = { names: ['Постановка задачи урока', 'Актуализация изученного', 'Систематизация и обобщение', 'Подведение итогов и рефлексия'], minutes: [4, 6, 30, 5] };
-const control: StageSchema = { names: ['Постановка задачи и организация работы', 'Выполнение или представление работы', 'Само/взаимопроверка работы'], minutes: [5, 35, 5] };
+const motivation: StageSchema = { names: ['Мотивация', 'Постановка целей и учебных задач', 'Планирование деятельности'], minutes: [10, 15, 20] };
+const learning: StageSchema = { names: ['Мотивация к учебной деятельности', 'Актуализация знаний', 'Создание проблемной ситуации', 'Постановка учебной задачи', 'Открытие нового знания', 'Первичное закрепление', 'Самостоятельная работа с самопроверкой', 'Рефлексия учебной деятельности'], minutes: [3, 5, 4, 2, 12, 7, 7, 5] };
+const practice: StageSchema = { names: ['Мотивация и постановка цели', 'Актуализация изученного', 'Выявление затруднений', 'Тренировка и коррекция', 'Самостоятельная работа', 'Применение знаний в усложнённой ситуации', 'Самопроверка и оценка результата', 'Подведение итогов и рефлексия'], minutes: [3, 5, 5, 8, 10, 7, 4, 3] };
+const generalization: StageSchema = { names: ['Мотивация и постановка цели', 'Актуализация необходимых знаний и способов действий', 'Планирование деятельности', 'Применение знаний в знакомой ситуации', 'Применение знаний в изменённой ситуации', 'Самостоятельная работа', 'Проверка и обобщение способов действий', 'Подведение итогов и рефлексия'], minutes: [3, 5, 5, 7, 8, 9, 5, 3] };
+const control: StageSchema = { names: ['Мотивация и постановка цели', 'Инструктаж и организация деятельности', 'Самостоятельное выполнение контрольной работы', 'Самопроверка полноты выполнения', 'Подведение итогов и рефлексия'], minutes: [3, 5, 30, 4, 3] };
 const correction: StageSchema = { names: ['Возвращение к целям и ожидаемым результатам', 'Анализ результатов работы', 'Корректировка и определение дальнейших действий', 'Подведение итогов и рефлексия'], minutes: [5, 12, 23, 5] };
+/** Titles the methodology allows in place of a schema title (oral, practical or project control). */
+const STAGE_TITLE_ALTERNATIVES: Record<string, string[]> = { 'Самостоятельное выполнение контрольной работы': ['Выполнение или представление работы'] };
+/** A combined lesson composes its own sequence from two or more types. */
+export const COMBINED_STAGE_RANGE = { min: 3, max: 8 } as const;
 
-/** Seven-type methodology uses compact stages; legacy catalog names are aliases only. */
+/** Section 4 of the current methodology; legacy catalog names are aliases only. */
 export const stagesByType: Record<string, StageSchema> = {
   'Мотивация и организация учебной деятельности': motivation,
   'Изучение и освоение нового': learning,
@@ -34,15 +38,6 @@ export const stagesByType: Record<string, StageSchema> = {
   'урок контроля': control,
   'урок коррекции знаний': correction,
 };
-/** Base sequences a combined lesson is composed from (methodology section 4, types 1–6). */
-export const COMBINED_COMPONENT_TYPES = [
-  'Мотивация и организация учебной деятельности',
-  'Изучение и освоение нового',
-  'Закрепление и применение',
-  'Систематизация и обобщение',
-  'Контроль и оценивание результатов',
-  'Анализ результатов и корректировка',
-];
 /** Durations a teacher can choose in «Создание урока». */
 export const LESSON_DURATIONS = [35, 40, 45, 60, 90, 120] as const;
 export const DEFAULT_DURATION = 45;
@@ -68,13 +63,14 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
   if (p.lesson.number !== lesson.lessonNumber || p.lesson.title !== lesson.lessonTopic) errors.push('Номер или тема не совпадает со справочником');
   if (p.lesson.lessonType !== lesson.lessonType) errors.push('Тип урока не совпадает со справочником');
   if (p.lesson.durationMinutes !== duration) errors.push(`Длительность урока должна быть ${duration} минут`);
-  // A combined lesson has no fixed stage list: its 3–4 stages are composed from the component types' base sequences.
+  // A combined lesson has no fixed stage list: the model composes it from two or more types.
+  const current = version !== 'old';
   const combined = version !== 'old' && lesson.lessonType === COMBINED_LESSON_TYPE;
   const schema = combined ? undefined : stageSpecFor(lesson.lessonType, duration, version);
   const stageCountOk = combined
-    ? Array.isArray(p.lessonStages) && p.lessonStages.length >= 3 && p.lessonStages.length <= 4
+    ? Array.isArray(p.lessonStages) && p.lessonStages.length >= COMBINED_STAGE_RANGE.min && p.lessonStages.length <= COMBINED_STAGE_RANGE.max
     : Boolean(schema) && Array.isArray(p.lessonStages) && p.lessonStages.length === schema!.names.length;
-  if (!stageCountOk) errors.push(combined ? 'Комбинированный урок должен состоять из 3–4 этапов' : 'Неверное число этапов');
+  if (!stageCountOk) errors.push(combined ? `Комбинированный урок должен состоять из ${COMBINED_STAGE_RANGE.min}–${COMBINED_STAGE_RANGE.max} этапов` : 'Неверное число этапов');
   else {
     p.lessonStages.forEach((stage, i) => {
       const content = stage.content ?? '';
@@ -83,7 +79,7 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
         if (!new RegExp(`### ${i + 1}\\. \\S`).test(content)) errors.push(`Неверное название этапа ${i + 1}`);
         if (!minutesValid) errors.push(`Неверная длительность этапа ${i + 1}`);
       } else {
-        if (!content.includes(`### ${i + 1}. ${schema!.names[i]}`)) errors.push(`Неверное название этапа ${i + 1}`);
+        if (![schema!.names[i]!, ...(current ? STAGE_TITLE_ALTERNATIVES[schema!.names[i]!] ?? [] : [])].some(name => content.includes(`### ${i + 1}. ${name}`))) errors.push(`Неверное название этапа ${i + 1}`);
         if (!minutesValid || stage.durationMinutes !== schema!.minutes[i]) errors.push(`Неверная длительность этапа ${i + 1}`);
       }
       if (!/^\*\*Цель этапа:\*\*\s*\S/m.test(content)) errors.push(`Нет цели этапа ${i + 1}`);
@@ -96,18 +92,20 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
     });
     if (p.lessonStages.reduce((sum, stage) => sum + stage.durationMinutes, 0) !== duration) errors.push(`Сумма времени этапов должна быть ровно ${duration} минут`);
   }
-  if (!p.goal?.content?.includes(lesson.goal)) errors.push('Цель не совпадает со справочником');
+  // The current methodology lets the model adapt the reference goal to the chosen duration and wishes.
+  if (current ? !p.goal?.content?.trim() : !p.goal?.content?.includes(lesson.goal)) errors.push(current ? 'Нет цели урока' : 'Цель не совпадает со справочником');
   if (p.lesson.subject !== lesson.subject || p.lesson.grade !== lesson.grade || Number(p.lesson.quarter) !== lesson.quarter || Number(p.lesson.week) !== lesson.week) errors.push('Метаданные урока не совпадают со справочником');
   if (p.lessonContent?.content !== 'Содержание распределено по этапам урока.') errors.push('Содержание урока должно быть распределено по этапам без повторов');
   if (p.homework?.content !== '') errors.push('Домашнее задание должно находиться в заключительном этапе');
-  if (!p.objectives?.content || !p.plannedResults?.table || !p.keyConcepts?.table || !p.prerequisites?.content) errors.push('Не хватает обязательных разделов');
-  if (p.keyConcepts?.table && (!p.keyConcepts.table.includes('Основные понятия') || !p.keyConcepts.table.includes('Новые понятия') || lesson.keyConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))) || lesson.newConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))))) errors.push('Понятия не соответствуют справочнику');
+  if (!p.objectives?.content || !p.plannedResults?.table || !p.keyConcepts?.table || (!current && !p.prerequisites?.content)) errors.push('Не хватает обязательных разделов');
+  // The current contract returns one concepts array, so the reference split is not enforced.
+  if (!current && p.keyConcepts?.table && (!p.keyConcepts.table.includes('Основные понятия') || !p.keyConcepts.table.includes('Новые понятия') || lesson.keyConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))) || lesson.newConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))))) errors.push('Понятия не соответствуют справочнику');
   if (p.plannedResults?.table && !p.plannedResults.table.includes('Предметные')) errors.push('Нет предметных результатов');
   const all = JSON.stringify(p);
   if (/<\/?[a-z][^>]*>/i.test(all)) errors.push('HTML запрещён');
   if (/\b\d+\/\d+\b/.test(all)) errors.push('Дроби нужно записывать через LaTeX');
   if ('reflection' in p) errors.push('Отдельная рефлексия запрещена');
-  if (!free && lesson.newConcepts.length === 0 && p.keyConcepts?.table && !p.keyConcepts.table.includes('—')) errors.push('Новые понятия должны быть пустыми');
+  if (!current && !free && lesson.newConcepts.length === 0 && p.keyConcepts?.table && !p.keyConcepts.table.includes('—')) errors.push('Новые понятия должны быть пустыми');
   const markdown = planToMarkdown(p);
   const mathParts = [...markdown.matchAll(/\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$|(?<!\$)\$([^$\n]+)\$(?!\$)/g)];
   let outsideMath = markdown;

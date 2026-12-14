@@ -17,10 +17,10 @@
 - Validate teacher drafts with validateDraft (minutes total, titles) instead of the reference-matching generation checks; manual wording changes must not be rejected.
 - Build the plan .docx client-side with the docx package and parseLatex→OMML; formulas stay editable Word equations.
 - Export each stage as an indivisible lead row followed by independently flowing paragraph rows, with a document-wide list allocator; this avoids blank pages and cross-list numbering.
-- Put all generated teaching tasks and student actions in stage scenarios and distribute unique legacy supplements on conversion; this keeps the editable document free of a repeated task appendix.
+- Put all generated tasks and student actions in stage scenarios and distribute unique legacy supplements on conversion; no repeated task appendix.
 - Flush all mounted editable fields into the current model before exports and persist pending drafts on pagehide; this preserves active edits independently of autosave timing.
 - Parse stage Markdown through stage-parts and retain teacher scenario, student actions, materials and result as separate editor fields; render both views and exports from those current fields so mode switches preserve edits.
-- Use free mode (generateFreeLessonPlan, source_mode "free") when no reference exists for the subject/grade; it validates structure against stagesByType with a pseudo lesson and stores freeInput on the EditorPlan so stage regeneration reuses it.
+- Use free mode (source_mode "free") when no reference exists for the subject/grade; validate against a pseudo lesson and store freeInput on the EditorPlan so regeneration reuses it.
 - Select stage schemas and validation by prompt version; keep old methodology isolated. Homework stays in the final stage with empty homework.content and fixed lessonContent.
 - Take colors, Onest type, radii and spacing from the Figma «СберУм АП» tokens (--ds-* in src/styles.css); this keeps the UI matching the mockup.
 - Show mockup features the service lacks as disabled controls with a «Скоро» tooltip only; the user requires a 1:1 mockup without fake functionality.
@@ -28,3 +28,4 @@
 - Map the mockup's lesson types onto stagesByType keys (lesson-types.ts); reference lessons keep their type, an unmapped choice goes to free generation as a note.
 - Persist generationInput in editor drafts and use its promptVersion for generation, retries and adaptation; reloads must not silently switch methodology.
 - Edit the lesson in place on the lesson page (LessonView receives update); there is no separate edit screen, matching the «2.0.0 Lesson» mockup.
+- Current prompt: exchange with the model by its own contract (plan-contract.ts → stored Plan); the service supplies lesson constants; old version unchanged.

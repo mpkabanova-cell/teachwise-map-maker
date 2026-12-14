@@ -3,15 +3,17 @@ import { LESSON_DURATIONS, scaleStageMinutes, stageSpecFor, stagesByType } from 
 import { lessonTypeKey, lessonTypeLabel } from './lesson-types';
 
 describe('lesson duration chosen by the teacher', () => {
-  it('uses the compact four-stage schema for new knowledge at 45 minutes', () => {
+  it('uses the eight-stage schema for new knowledge at 45 minutes', () => {
     expect(stageSpecFor('урок открытия нового знания', 45)).toEqual({
-      names: ['Постановка учебной задачи', 'Актуализация изученного', 'Освоение и первичное применение нового', 'Подведение итогов и рефлексия'],
-      minutes: [5, 7, 28, 5],
+      names: ['Мотивация к учебной деятельности', 'Актуализация знаний', 'Создание проблемной ситуации', 'Постановка учебной задачи', 'Открытие нового знания', 'Первичное закрепление', 'Самостоятельная работа с самопроверкой', 'Рефлексия учебной деятельности'],
+      minutes: [3, 5, 4, 2, 12, 7, 7, 5],
     });
   });
-  it('maps legacy application lessons to practice and control to three stages', () => {
+  it('maps legacy application lessons to practice and gives control five stages', () => {
     expect(stageSpecFor('урок применения знаний')?.names).toEqual(stageSpecFor('Закрепление и применение')?.names);
-    expect(stageSpecFor('урок контроля')?.names).toHaveLength(3);
+    expect(stageSpecFor('урок контроля')?.minutes).toEqual([3, 5, 30, 4, 3]);
+    expect(stageSpecFor('Мотивация и организация учебной деятельности')?.names).toHaveLength(3);
+    expect(stageSpecFor('Анализ результатов и корректировка')?.names).toHaveLength(4);
   });
   it('makes every stage schema sum exactly to each selectable duration, with no empty stage', () => {
     for (const type of Object.keys(stagesByType)) for (const total of LESSON_DURATIONS) {

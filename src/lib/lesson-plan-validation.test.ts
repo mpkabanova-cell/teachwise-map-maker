@@ -23,8 +23,10 @@ function validPlan(lesson: Lesson): Plan {
   };
 }
 
-it('accepts a compact plan with a result and materials in every stage', () => {
-  expect(validateLessonPlan(validPlan(lessons[0]!), lessons[0]!, false, 45)).toEqual([]);
+it('accepts the eight-stage plan of the current methodology with a result and materials in every stage', () => {
+  const plan = validPlan(lessons[0]!);
+  expect(plan.lessonStages).toHaveLength(8);
+  expect(validateLessonPlan(plan, lessons[0]!, false, 45)).toEqual([]);
 });
 
 it('rejects a stage without its observable result', () => {
@@ -33,8 +35,16 @@ it('rejects a stage without its observable result', () => {
   expect(validateLessonPlan(plan, lessons[0]!, false, 45)).toContain('Нет проверяемого результата этапа 1');
 });
 
-it('rejects the obsolete eight-stage structure', () => {
+it('rejects the superseded compact four-stage structure', () => {
   const plan = validPlan(lessons[0]!);
-  plan.lessonStages = Array.from({ length: 8 }, (_, i) => ({ ...plan.lessonStages[0]!, id: `stage-${i + 1}` }));
+  plan.lessonStages = plan.lessonStages.slice(0, 4);
   expect(validateLessonPlan(plan, lessons[0]!, false, 45)).toContain('Неверное число этапов');
+});
+
+it('accepts the alternative title of the control stage for oral or project control', () => {
+  const lesson = lessons.find(l => l.lessonType === 'урок контроля')!;
+  const plan = validPlan(lesson);
+  expect(plan.lessonStages).toHaveLength(5);
+  plan.lessonStages[2]!.content = plan.lessonStages[2]!.content.replace('Самостоятельное выполнение контрольной работы', 'Выполнение или представление работы');
+  expect(validateLessonPlan(plan, lesson, false, 45)).toEqual([]);
 });
