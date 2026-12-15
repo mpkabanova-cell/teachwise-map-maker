@@ -60,6 +60,7 @@ export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPl
     {open && <div className="ds-block-body">
       {withGoal && <div className="ds-section"><h3 className="ds-h5">Цель урока</h3><Field edit={edit} label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
       <div className="ds-section"><h3 className="ds-h5">Основные понятия</h3><Field edit={edit} label="Основные понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} className="ds-chips" /></div>
+      {(edit || plainText(plan.newConcepts)) && <div className="ds-section"><h3 className="ds-h5">Новые понятия</h3><Field edit={edit} label="Новые понятия" html={plan.newConcepts} onChange={v => set(p => ({ ...p, newConcepts: v }))} className="ds-chips" /></div>}
       <div className="ds-section"><h3 className="ds-h5">Планируемые результаты</h3>
         {plan.results.map(r => <div key={r.id} className="ds-group">{plan.results.length > 1 && <h4 className="ds-group-label">{r.label}</h4>}<Field edit={edit} label={plan.results.length > 1 ? `${r.label} результаты` : 'Планируемые результаты'} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
       </div>

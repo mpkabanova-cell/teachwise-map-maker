@@ -7,6 +7,7 @@ const answer = {
   objectives: ['1. Вычислять среднее арифметическое', 'Проверять результат'],
   educationalResults: ['Находить среднее арифметическое; объяснять способ'],
   concepts: ['среднее арифметическое', 'среднее арифметическое', 'сумма'],
+  newConcepts: ['среднее арифметическое', 'среднее арифметическое'],
   stages: [{ title: '1. Мотивация', durationMinutes: 45, goal: 'Вызвать интерес.', teacherActivity: '**Деятельность учителя** Предложите задачу: \\(\\frac{3+5}{2}\\).\n\n1. Спросите ответ.', studentActivity: 'Вычисляют и объясняют.', result: 'Получен ответ 4.', materials: [] }],
 };
 const meta = { number: 0, title: 'Среднее арифметическое', subject: 'Математика', grade: '5 класс', section: '', lessonType: 'Мотивация и организация учебной деятельности', durationMinutes: 45, quarter: 0, week: 0 };
@@ -17,6 +18,9 @@ it('accepts only the keys of the unified contract', () => {
   expect(parseModelPlan({ ...answer, plannedResults: { subject: ['x'] } }).errors[0]).toContain('Лишние поля');
   const { concepts: _omitted, ...withoutConcepts } = answer;
   expect(parseModelPlan(withoutConcepts).errors).toContain('Нет обязательного поля concepts');
+  const { newConcepts: _omittedNew, ...withoutNewConcepts } = answer;
+  expect(parseModelPlan(withoutNewConcepts).errors).toContain('Нет обязательного поля newConcepts');
+  expect(parseModelPlan({ ...answer, newConcepts: [] }).errors).toEqual([]);
   expect(parseModelPlan({ ...answer, stages: [{ ...answer.stages[0], durationMinutes: 4.5 }] }).errors).toContain('Неверное значение поля stages.0.durationMinutes');
 });
 
@@ -34,5 +38,7 @@ it('builds the stored plan from the contract and keeps every stage field for the
   expect(editor.stages[0]?.students).toContain('Вычисляют');
   expect(editor.stages[0]?.result).toContain('Получен ответ 4');
   expect(editor.concepts.match(/<li>/g)).toHaveLength(2);
+  expect(editor.newConcepts.match(/<li>/g)).toHaveLength(1);
+  expect(editor.newConcepts).toContain('среднее арифметическое');
   expect(editor.results.map(r => r.label)).toEqual(['Предметные']);
 });

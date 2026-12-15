@@ -11,7 +11,9 @@ export function TechCard({ plan, forExport = false }: { plan: Plan; forExport?: 
   const ref = findLesson(plan.lesson.subject, plan.lesson.grade, plan.lesson.number);
   const title = ref ? lessonDisplayTitle(ref) : plan.lesson.title;
   const results = rowsFromTable(plan.plannedResults.table).slice(1);
-  const concepts = rowsFromTable(plan.keyConcepts.table).slice(1).flatMap(r => [r[0], r[1]]).filter(c => c && c !== '—').join('; ');
+  const conceptRows = rowsFromTable(plan.keyConcepts.table).slice(1);
+  const concepts = conceptRows.map(r => r[0]).filter(c => c && c !== '—').join('; ');
+  const newConcepts = conceptRows.map(r => r[1]).filter(c => c && c !== '—').join('; ');
   const T = ({ children }: { children: string }) => forExport ? <RichText mathml>{children}</RichText> : <RichText>{children}</RichText>;
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => <tr><th scope="row">{label}</th><td>{children}</td></tr>;
   return <article className="tech-card">
@@ -38,6 +40,7 @@ export function TechCard({ plan, forExport = false }: { plan: Plan; forExport?: 
     <h2>Организационно-деятельностный блок</h2>
     <table className="tc-meta"><tbody>
       <Row label="Основные понятия">{concepts ? <ResultList text={concepts} /> : '—'}</Row>
+      <Row label="Новые понятия">{newConcepts ? <ResultList text={newConcepts} /> : '—'}</Row>
       {plan.prerequisites?.content?.trim() ? <Row label="Опорные знания и умения"><T>{withoutTitle(plan.prerequisites.content, 'Опорные знания и умения')}</T></Row> : null}
       <Row label="Межпредметные связи"><Blank /></Row>
       <Row label="Длительность">{plan.lesson.durationMinutes} мин</Row>

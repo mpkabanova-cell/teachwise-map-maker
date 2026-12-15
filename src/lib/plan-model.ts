@@ -18,11 +18,12 @@ export type EditorPlan = {
   lessonNumber: number;
   generationInput?: GenerationInput;
   header: { title: string; subject: string; grade: string; lessonType: string; durationMinutes: number; goal: Rich };
-  labels: { materials: string; tasksAndResults: string; objectives: string; results: string; concepts: string; stages: string; content: string; homework: string };
+  labels: { materials: string; tasksAndResults: string; objectives: string; results: string; concepts: string; newConcepts: string; stages: string; content: string; homework: string };
   materials: Material[];
   objectives: Rich;
   results: ResultGroup[];
   concepts: Rich;
+  newConcepts: Rich;
   stages: EditorStage[];
   content: Rich;
   homework: Rich;
@@ -32,7 +33,7 @@ export type EditorPlan = {
   source?: Plan;
 };
 
-export const DEFAULT_LABELS: EditorPlan['labels'] = { materials: 'Материалы к уроку', tasksAndResults: 'Задачи и результаты', objectives: 'Задачи урока', results: 'Планируемые результаты', concepts: 'Основные понятия', stages: 'Ход урока', content: 'Задания и ответы', homework: 'Домашнее задание' };
+export const DEFAULT_LABELS: EditorPlan['labels'] = { materials: 'Материалы к уроку', tasksAndResults: 'Задачи и результаты', objectives: 'Задачи урока', results: 'Планируемые результаты', concepts: 'Основные понятия', newConcepts: 'Новые понятия', stages: 'Ход урока', content: 'Задания и ответы', homework: 'Домашнее задание' };
 
 export const DEFAULT_MATERIALS: Material[] = [
   { id: 'presentation', title: 'Презентация', note: 'Учителю и классу · проблемная ситуация, объяснение и самопроверка', status: 'create' },
@@ -97,7 +98,8 @@ export function planToEditor(plan: Plan): EditorPlan {
   const results = [...groups.entries()].sort((a, b) => (order.indexOf(a[0]) + 99) % 99 - (order.indexOf(b[0]) + 99) % 99)
     .map(([label, items]) => ({ id: `results-${order.indexOf(label) >= 0 ? order[order.indexOf(label)] : label}`.toLowerCase(), label, content: listHtml(items) }));
   const conceptRows = tableRows(plan.keyConcepts?.table).slice(1);
-  const concepts = [...new Set(conceptRows.flatMap(r => [r[0], r[1]]).flatMap(c => splitItems(c ?? '')).filter(c => c && c !== '—'))];
+  const concepts = [...new Set(conceptRows.flatMap(r => splitItems(r[0] ?? '')).filter(c => c && c !== '—'))];
+  const newConcepts = [...new Set(conceptRows.flatMap(r => splitItems(r[1] ?? '')).filter(c => c && c !== '—'))];
   const prereq = stripTitle(plan.prerequisites?.content, 'Опорные знания и умения');
   const stages: EditorStage[] = (plan.lessonStages ?? []).map((s, i) => {
     const p = stageParts(s.content);
@@ -116,6 +118,7 @@ export function planToEditor(plan: Plan): EditorPlan {
     objectives: mdToRich(stripTitle(plan.objectives?.content, 'Задачи урока')),
     results,
     concepts: listHtml(concepts),
+    newConcepts: listHtml(newConcepts),
     stages: distributeContent(stages, mdToRich(stripTitle(plan.lessonContent?.content, 'Содержание урока'))),
     content: '',
     homework: mdToRich(stripTitle(plan.homework?.content, 'Домашнее задание')),
@@ -128,10 +131,13 @@ export const isLegacyPlan = (v: unknown): v is Plan => !!v && typeof v === 'obje
 
 /** Accepts editor JSON or the older Markdown-based Plan JSON. */
 export function toEditorPlan(v: unknown): EditorPlan {
-  if (isEditorPlan(v)) return { ...v, stages: distributeContent(v.stages.map((s, i) => {
-    const source = stageParts(v.source?.lessonStages[i]?.content ?? '');
-    return { ...s, students: s.students ?? mdToRich(source.students), materials: s.materials ?? mdToRich(source.materials), result: s.result ?? mdToRich(source.result) };
-  }), v.content), content: '' };
+  if (isEditorPlan(v)) {
+    const restored = v.newConcepts === undefined && v.source ? planToEditor(v.source) : undefined;
+    return { ...v, labels: { ...DEFAULT_LABELS, ...v.labels }, concepts: restored?.concepts ?? v.concepts, newConcepts: v.newConcepts ?? restored?.newConcepts ?? '', stages: distributeContent(v.stages.map((s, i) => {
+      const source = stageParts(v.source?.lessonStages[i]?.content ?? '');
+      return { ...s, students: s.students ?? mdToRich(source.students), materials: s.materials ?? mdToRich(source.materials), result: s.result ?? mdToRich(source.result) };
+    }), v.content), content: '' };
+  }
   if (isLegacyPlan(v)) return planToEditor(v);
   throw new Error('Неизвестный формат плана');
 }
@@ -187,6 +193,7 @@ export function editorToMarkdown(p: EditorPlan): string {
     `## ${L.tasksAndResults}`, `### ${L.objectives}`, richToMd(p.objectives),
     `### ${L.results}`, ...p.results.map(r => p.results.length > 1 ? `**${r.label}**\n\n${richToMd(r.content)}` : richToMd(r.content)),
     `### ${L.concepts}`, richToMd(p.concepts),
+    `### ${L.newConcepts}`, richToMd(p.newConcepts),
     `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
     ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),
   ].filter(Boolean).join('\n\n');
@@ -208,6 +215,7 @@ export function editorToPlanJson(p: EditorPlan): PlanJson {
     title: plain(p.header.title), subject: p.header.subject, grade: p.header.grade, lessonType: lessonTypeLabel(p.header.lessonType), durationMinutes: p.header.durationMinutes,
     goal: richToMd(p.header.goal),
     concepts: richItems(p.concepts),
+    newConcepts: richItems(p.newConcepts),
     educationalResults: p.results.flatMap(r => richItems(r.content)),
     objectives: richItems(p.objectives),
     stages: p.stages.map((s, i) => ({
@@ -222,5 +230,6 @@ export function editorToPlanJson(p: EditorPlan): PlanJson {
 export function editorToCardPlan(p: EditorPlan): Plan | undefined {
   if (!p.source) return undefined;
   return { ...p.source, lesson: { ...p.source.lesson, title: p.header.title, subject: p.header.subject, grade: p.header.grade },
+    keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${richItems(p.concepts).join('; ') || '—'} | ${richItems(p.newConcepts).join('; ') || '—'} |` },
     lessonStages: p.stages.map((s, i) => ({ id: s.id, durationMinutes: s.minutes, content: `### ${i + 1}. ${s.title}\n**Цель этапа:** ${richToMd(s.goal)}\n**Деятельность учителя**\n${richToMd(s.scenario)}\n**Деятельность учащихся**\n${richToMd(s.students ?? '')}\n**Результат этапа:** ${richToMd(s.result ?? '')}\n**Материалы:**\n${richToMd(s.materials ?? '')}` })), homework: { content: richToMd(p.homework) } };
 }

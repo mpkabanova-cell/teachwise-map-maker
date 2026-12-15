@@ -7,7 +7,7 @@ const stageJson = { title: z.string().max(300), durationMinutes: z.number().int(
 /** The plan JSON the service produces (export) and accepts back as `basePlan` for adaptation. */
 export const planJsonSchema = z.object({
   title: z.string().max(400), subject: z.string().max(80), grade: z.string().max(40), lessonType: z.string().max(80), durationMinutes: z.number().int().positive().max(120),
-  goal: z.string().max(4000), concepts: z.array(z.string().max(1000)).max(60), educationalResults: z.array(z.string().max(2000)).max(60), objectives: z.array(z.string().max(2000)).max(60),
+  goal: z.string().max(4000), concepts: z.array(z.string().max(1000)).max(60), newConcepts: z.array(z.string().max(1000)).max(60), educationalResults: z.array(z.string().max(2000)).max(60), objectives: z.array(z.string().max(2000)).max(60),
   stages: z.array(z.object(stageJson)).max(20),
 });
 export type PlanJson = z.infer<typeof planJsonSchema>;
@@ -16,6 +16,7 @@ export const modelPlanSchema = z.object({
   goal: text,
   objectives: z.array(text).min(1),
   concepts: z.array(z.string()),
+  newConcepts: z.array(z.string()),
   educationalResults: z.array(text).min(1),
   stages: z.array(modelStage).min(1),
 }).strict();
@@ -40,7 +41,7 @@ const stagesOnlySchema = z.object({ stages: z.array(modelStage).min(1) }).strict
 export function parseModelStages(value: unknown, current: PlanJson): { plan: ModelPlan; errors: [] } | { plan: undefined; errors: string[] } {
   const parsed = stagesOnlySchema.safeParse(value);
   if (!parsed.success) return { plan: undefined, errors: ['Ответ должен быть объектом только с полем stages по схеме этапа'] };
-  return { plan: { goal: current.goal || '—', objectives: current.objectives.length ? current.objectives : ['—'], concepts: current.concepts, educationalResults: current.educationalResults.length ? current.educationalResults : ['—'], stages: parsed.data.stages }, errors: [] };
+  return { plan: { goal: current.goal || '—', objectives: current.objectives.length ? current.objectives : ['—'], concepts: current.concepts, newConcepts: current.newConcepts, educationalResults: current.educationalResults.length ? current.educationalResults : ['—'], stages: parsed.data.stages }, errors: [] };
 }
 
 const FIELD_LABEL = /\*\*(?:Цель этапа|Деятельность учителя|Деятельность учащихся|Материалы|Результат этапа):?\*\*:?/gi;
@@ -57,7 +58,7 @@ export function modelPlanToPlan(model: ModelPlan, meta: PlanMeta): Plan {
     goal: { content: `## Цель урока\n\n${oneLine(model.goal)}` },
     objectives: { content: `## Задачи урока\n\n${unique(model.objectives).map(item => `- ${item}`).join('\n')}` },
     plannedResults: { title: '## Планируемые результаты', table: `| Группа результатов | Содержание |\n|---|---|\n| Предметные | ${unique(model.educationalResults).join('; ')} |` },
-    keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${unique(model.concepts).join('; ') || '—'} | — |` },
+    keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${unique(model.concepts).join('; ') || '—'} | ${unique(model.newConcepts).join('; ') || '—'} |` },
     prerequisites: { title: '## Опорные знания и умения', content: '' },
     lessonStages: model.stages.map((stage, i) => {
       const materials = stage.materials.map(oneLine).filter(Boolean);

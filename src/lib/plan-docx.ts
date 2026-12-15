@@ -113,6 +113,7 @@ export function buildPlanDocument(p: EditorPlan) {
         new Table({ width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [CONTENT / 3, CONTENT / 3, CONTENT / 3], rows }),
         heading(L.tasksAndResults),
         heading(L.concepts, 24), ...rich(p.concepts),
+        ...(plainText(p.newConcepts).trim() ? [heading(L.newConcepts, 24), ...rich(p.newConcepts)] : []),
         heading(L.results, 24),
         ...p.results.flatMap(r => [...(p.results.length > 1 ? [new Paragraph({ children: [text(r.label, { bold: true, color: '555555' })], keepNext: true, spacing: { before: 120 } })] : []), ...rich(r.content)]),
         heading(L.objectives, 24), ...rich(p.objectives),

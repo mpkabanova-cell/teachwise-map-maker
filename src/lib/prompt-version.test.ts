@@ -93,7 +93,7 @@ function sent(call = 0): any {
 }
 const contractAnswer = (titles: string[], minutes: number[]) => ({
   goal: 'Научиться применять способ.', objectives: ['Применить способ.', 'Проверить результат.'],
-  educationalResults: ['Решать задачи изученным способом'], concepts: ['способ'],
+  educationalResults: ['Решать задачи изученным способом'], concepts: ['способ'], newConcepts: ['новый способ'],
   stages: titles.map((title, i) => ({ title, durationMinutes: minutes[i] ?? 0, goal: 'Проверить способ.', teacherActivity: 'Предложите задачу.', studentActivity: 'Решают задачу и объясняют решение.', result: 'Получен и проверен ответ.', materials: i === 0 ? ['Рабочий лист'] : [] })),
 });
 it('exchanges catalog data with the model by the current contract', async () => {
@@ -141,7 +141,7 @@ it('adapts a reference lesson to a type the teacher chose instead of the referen
   const lesson = lessonFixture();
   const spec = stageSpecFor('Контроль и оценивание результатов', 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
-  const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель', concepts: [], educationalResults: [], objectives: [], stages: [] };
+  const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель', concepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] };
   const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: 'Контроль и оценивание результатов', basePlan });
   const input = sent();
   expect(input).toMatchObject({ operation: 'adapt', lessonType: 'Контроль и оценивание', basePlan: { title: lesson.lessonTopic } });
@@ -155,7 +155,7 @@ it('does not send a base plan when nothing in the reference lesson was changed',
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
-  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'x', durationMinutes: 45, goal: '', concepts: [], educationalResults: [], objectives: [], stages: [] } });
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'x', durationMinutes: 45, goal: '', concepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] } });
   expect(sent()).toMatchObject({ operation: 'generate_from_reference', basePlan: null });
 });
 it('passes the similar reference row for a teacher\'s own topic in a subject with a programme', async () => {
@@ -210,7 +210,7 @@ it('regenerates only the lesson flow from the current plan and the teacher\'s re
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   const answer = contractAnswer(spec.names, spec.minutes);
-  const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель учителя', concepts: ['понятие учителя'], educationalResults: ['Результат учителя'], objectives: ['Задача учителя'], stages: answer.stages };
+  const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель учителя', concepts: ['понятие учителя'], newConcepts: ['новое понятие учителя'], educationalResults: ['Результат учителя'], objectives: ['Задача учителя'], stages: answer.stages };
   stream.mockResolvedValueOnce(JSON.stringify(answer)).mockResolvedValueOnce(JSON.stringify({ stages: answer.stages.map(s => ({ ...s, teacherActivity: 'Новый сценарий.' })) }));
   const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { basePlan, regenerate: { request: 'Добавь работу в парах' } });
   // A full plan instead of the stages is sent back for correction.
@@ -222,4 +222,5 @@ it('regenerates only the lesson flow from the current plan and the teacher\'s re
   expect(result.lessonStages).toHaveLength(8);
   expect(result.lessonStages[0]?.content).toContain('Новый сценарий.');
   expect(result.goal.content).toContain('Цель учителя');
+  expect(result.keyConcepts.table).toContain('| понятие учителя | новое понятие учителя |');
 });
