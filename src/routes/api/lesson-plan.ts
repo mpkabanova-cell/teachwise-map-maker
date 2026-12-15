@@ -12,6 +12,7 @@ const referenceInput = z.object({
   lessonNumber: z.number().int().min(1).max(170),
   lessonType: z.string().max(80).optional(),
   basePlan: planJsonSchema.optional(),
+  attachmentText: z.string().trim().max(60000).optional(),
   notes: z.string().trim().max(2000).optional(),
   durationMinutes: duration,
   promptVersion: z.enum(['v0712', 'old']).optional(),
@@ -20,6 +21,7 @@ const freeInput = z.object({
   subject: z.string().trim().min(1).max(80),
   grade: z.string().trim().min(1).max(40),
   topic: z.string().trim().min(3).max(300),
+  attachmentText: z.string().trim().max(60000).optional(),
   lessonType: z.string().max(80).optional(),
   goal: z.string().trim().max(1000).optional(),
   notes: z.string().trim().max(3000).optional(),
@@ -36,7 +38,7 @@ export const Route = createFileRoute('/api/lesson-plan')({
       return generationStreamResponse(async () => {
         const { generatePlan, generateFreePlan } = await import('@/lib/generate-plan.server');
         return 'lessonNumber' in input
-          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes, input.promptVersion, { lessonType: input.lessonType, basePlan: input.basePlan })
+          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes, input.promptVersion, { lessonType: input.lessonType, basePlan: input.basePlan, attachmentText: input.attachmentText })
           : generateFreePlan(input);
       });
     },

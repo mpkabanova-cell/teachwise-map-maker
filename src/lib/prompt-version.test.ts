@@ -167,3 +167,15 @@ it('sends a free topic without a chosen type as «Изучение нового�
   expect(result.lesson.lessonType).toBe('Изучение и освоение нового');
   expect(result.lessonStages).toHaveLength(8);
 });
+it('passes the attached material apart from the wishes and treats it as adaptation', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  await generatePlan(1, 'Математика', '6 класс', 45, 'Работа в парах', 'v0712', { attachmentText: 'Задание из файла' });
+  expect(JSON.parse(String(stream.mock.calls[0]?.[1]))).toMatchObject({ operation: 'adapt', additionalPrompt: 'Работа в парах', attachmentText: 'Задание из файла' });
+  stream.mockClear();
+  const learning = stageSpecFor('Изучение и освоение нового', 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(learning.names, learning.minutes)));
+  await generateFreePlan({ subject: 'Астрономия', grade: '10 класс', topic: 'Фазы Луны', attachmentText: 'Текст файла' });
+  expect(JSON.parse(String(stream.mock.calls[0]?.[1]))).toMatchObject({ operation: 'generate', attachmentText: 'Текст файла', additionalPrompt: null });
+});

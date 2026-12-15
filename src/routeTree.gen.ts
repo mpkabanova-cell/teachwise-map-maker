@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiAttachmentTextRouteImport } from './routes/api/attachment-text'
 import { Route as ApiLessonPlanRouteImport } from './routes/api/lesson-plan'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAttachmentTextRoute = ApiAttachmentTextRouteImport.update({
+  id: '/api/attachment-text',
+  path: '/api/attachment-text',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLessonPlanRoute = ApiLessonPlanRouteImport.update({
@@ -25,27 +31,31 @@ const ApiLessonPlanRoute = ApiLessonPlanRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/attachment-text': typeof ApiAttachmentTextRoute
   '/api/lesson-plan': typeof ApiLessonPlanRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/attachment-text': typeof ApiAttachmentTextRoute
   '/api/lesson-plan': typeof ApiLessonPlanRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/attachment-text': typeof ApiAttachmentTextRoute
   '/api/lesson-plan': typeof ApiLessonPlanRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/lesson-plan'
+  fullPaths: '/' | '/api/attachment-text' | '/api/lesson-plan'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/lesson-plan'
-  id: '__root__' | '/' | '/api/lesson-plan'
+  to: '/' | '/api/attachment-text' | '/api/lesson-plan'
+  id: '__root__' | '/' | '/api/attachment-text' | '/api/lesson-plan'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiAttachmentTextRoute: typeof ApiAttachmentTextRoute
   ApiLessonPlanRoute: typeof ApiLessonPlanRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/attachment-text': {
+      id: '/api/attachment-text'
+      path: '/api/attachment-text'
+      fullPath: '/api/attachment-text'
+      preLoaderRoute: typeof ApiAttachmentTextRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/lesson-plan': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiAttachmentTextRoute: ApiAttachmentTextRoute,
   ApiLessonPlanRoute: ApiLessonPlanRoute,
 }
 export const routeTree = rootRouteImport

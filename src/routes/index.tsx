@@ -101,8 +101,8 @@ function Index() {
     try {
       const result = await requestLessonPlan(input);
       // The base plan is a one-off snapshot for this request; drafts keep only the parameters.
-      const { basePlan: _basePlan, ...stored } = input as GenerationInput & { basePlan?: unknown };
-      const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: stored as GenerationInput, ...('topic' in input ? { freeInput: input, lessonNumber: 0 } : {}) };
+      const { basePlan: _basePlan, attachmentText: _attachmentText, ...stored } = input as GenerationInput & { basePlan?: unknown };
+      const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: stored as GenerationInput, ...('topic' in stored ? { freeInput: stored, lessonNumber: 0 } : {}) };
       if ('topic' in input) fresh.header = { ...fresh.header, title: input.topic };
       saveDraft(fresh); setDraftTick(t => t + 1);
       if (activeId.current === id) setPlan(fresh);
@@ -121,9 +121,9 @@ function Index() {
       const info: LessonInfo = { title: lessonDisplayTitle(l), subject: r.subject, grade: r.grade, lessonType: type ?? l.lessonType, durationMinutes: r.durationMinutes, goal: l.goal };
       const existing = loadDraft(id);
       show(id, info, false);
-      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && lessonTypeLabel(existing.header.lessonType) === lessonTypeLabel(info.lessonType) && (existing.generationInput?.promptVersion ?? 'v0712') === r.promptVersion) return;
+      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && !r.attachmentText && lessonTypeLabel(existing.header.lessonType) === lessonTypeLabel(info.lessonType) && (existing.generationInput?.promptVersion ?? 'v0712') === r.promptVersion) return;
       // A plan the teacher already has becomes the base for adapting it to the changed parameters.
-      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(type ? { lessonType: type } : {}), ...(existing && current ? { basePlan: editorToPlanJson(existing) } : {}), ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
+      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(type ? { lessonType: type } : {}), ...(existing && current ? { basePlan: editorToPlanJson(existing) } : {}), ...(r.attachmentText ? { attachmentText: r.attachmentText } : {}), ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
       return;
     }
     const id = `free-${Date.now()}`;
@@ -132,7 +132,7 @@ function Index() {
     const notes = [type.notes, after && `Урок стоит в тематическом плане после урока ${after.lessonNumber} «${lessonDisplayTitle(after)}» (раздел «${after.unitTopic}»).`, r.notes].filter(Boolean).join(' ');
     commitStore(s => upsertLesson(s, { id, subject: r.subject, grade: r.grade, title: r.topic, afterLessonNumber: r.afterLessonNumber, createdAt: Date.now() }));
     show(id, { title: r.topic, subject: r.subject, grade: r.grade, lessonType: r.lessonType, durationMinutes: r.durationMinutes }, !after);
-    void generate(id, { subject: r.subject, grade: r.grade, topic: r.topic, ...(type.lessonType ? { lessonType: type.lessonType } : {}), ...(notes ? { notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
+    void generate(id, { subject: r.subject, grade: r.grade, topic: r.topic, ...(r.attachmentText ? { attachmentText: r.attachmentText } : {}), ...(type.lessonType ? { lessonType: type.lessonType } : {}), ...(notes ? { notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
   }
   function pickReference(l: Lesson) {
     const id = planIdOf(l);

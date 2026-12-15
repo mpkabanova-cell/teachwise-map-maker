@@ -1,12 +1,13 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ATTACHMENT_ACCEPT, extractAttachmentText } from '@/lib/attachment-text';
 import { DsDropdown, useDismiss } from '@/components/ds-controls';
 import { getLessons, grades, lessonDisplayTitle, subjects, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, LESSON_DURATIONS } from '@/lib/lesson-plan';
 import { PROMPT_VERSIONS, type PromptVersion } from '@/lib/prompt-versions';
 import { LESSON_TYPE_OPTIONS, lessonTypeKey, lessonTypeLabel } from '@/lib/lesson-types';
 
-export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; notes?: string | undefined; promptVersion: PromptVersion; afterLessonNumber?: number | undefined };
+export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; notes?: string | undefined; attachmentText?: string | undefined; promptVersion: PromptVersion; afterLessonNumber?: number | undefined };
 export type CreateLessonInitial = { subject?: string | undefined; grade?: string | undefined; lesson?: Lesson | undefined };
 
 const gradeOptions = grades.map(g => ({ value: g, label: String(Number.parseInt(g, 10)) }));
@@ -28,6 +29,17 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const [duration, setDuration] = useState(String(DEFAULT_DURATION));
   const [prompt, setPrompt] = useState<PromptVersion>('v0712');
   const [wishes, setWishes] = useState('');
+  const [file, setFile] = useState<{ name: string; status: 'reading' | 'ready' | 'error'; text?: string; error?: string }>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const fileRun = useRef(0);
+  const chooseFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    const run = ++fileRun.current;
+    setFile({ name: picked.name, status: 'reading' });
+    try { const text = await extractAttachmentText(picked); if (run === fileRun.current) setFile({ name: picked.name, status: 'ready', text }); }
+    catch (e) { if (run === fileRun.current) setFile({ name: picked.name, status: 'error', error: e instanceof Error ? e.message : 'Не удалось прочитать файл' }); }
+  };
+  const removeFile = () => { fileRun.current++; setFile(undefined); if (fileInput.current) fileInput.current.value = ''; };
   const [suggest, setSuggest] = useState(false);
   const suggestRef = useDismiss(suggest, () => setSuggest(false));
   const reference = useMemo(() => subject && grade ? getLessons(subject, grade) : [], [subject, grade]);
@@ -35,17 +47,17 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const matches = useMemo(() => (q ? reference.filter(l => lessonDisplayTitle(l).toLocaleLowerCase('ru').includes(q)) : reference).slice(0, 60), [reference, q]);
   const custom = !lesson && topic.trim().length > 0;
   const needsAfter = custom && reference.length > 0;
-  const valid = Boolean(subject && grade && topic.trim().length >= 3 && (!needsAfter || after));
+  const valid = Boolean(subject && grade && topic.trim().length >= 3 && (!needsAfter || after) && file?.status !== 'reading');
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !suggest) onCancel(); }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey); }, [onCancel, suggest]);
   const resetTopic = () => { setLesson(undefined); setAfter(undefined); };
   const pick = (l: Lesson) => { setLesson(l); setType(undefined); setTopic(lessonDisplayTitle(l)); setAfter(undefined); setSuggest(false); };
   // The old prompt keeps its own rules: the reference type is fixed and a free topic has no default type.
   const current = prompt !== 'old';
   const referenceType = lesson && lessonTypeLabel(lesson.lessonType);
-  const shownType = lesson ? (current && type) || referenceType : type ?? (current ? FREE_DEFAULT_TYPE : undefined);
+  const shownType = lesson ? (current && type) || referenceType : type ?? (current && custom ? FREE_DEFAULT_TYPE : undefined);
   const submit = () => {
     if (!valid || !subject || !grade) return;
-    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? (shownType && shownType !== referenceType ? lessonTypeKey(shownType) ?? lesson.lessonType : lesson.lessonType) : shownType, durationMinutes: Number(duration), notes: wishes.trim() || undefined, promptVersion: prompt, afterLessonNumber: needsAfter ? Number(after) : undefined });
+    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? (shownType && shownType !== referenceType ? lessonTypeKey(shownType) ?? lesson.lessonType : lesson.lessonType) : shownType, durationMinutes: Number(duration), notes: wishes.trim() || undefined, attachmentText: current && file?.status === 'ready' ? file.text : undefined, promptVersion: prompt, afterLessonNumber: needsAfter ? Number(after) : undefined });
   };
   return <div className="ds-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="create-lesson-title" className="ds-modal">
@@ -96,7 +108,14 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
           </div>
           <div className="ds-dropzone">
             <div className="flex max-w-[480px] flex-col gap-1"><p className="text-base font-medium leading-6">Добавьте свои материалы. ИИ учтёт их при подготовке плана урока</p><p className="ds-body-s text-ds-secondary">Файл не должен весить больше 10 Мб.<br />Формат — docx, pdf, jpg, png</p></div>
-            <button type="button" disabled title="Скоро" className="ds-btn ds-btn-sm ds-btn-secondary ds-soon-ctl">Выбрать файл</button>
+            <input ref={fileInput} type="file" accept={ATTACHMENT_ACCEPT} className="sr-only" tabIndex={-1} aria-label="Файл с материалами" onChange={e => void chooseFile(e.target.files?.[0])} />
+            {file && <div className="flex max-w-full flex-col items-center gap-1">
+              <p className="ds-body-s flex max-w-full items-center gap-2"><span className="min-w-0 truncate font-medium">{file.name}</span><button type="button" className="ds-ghost shrink-0" aria-label="Убрать файл" onClick={removeFile}><X size={16} aria-hidden /></button></p>
+              {file.status === 'reading' && <p className="ds-body-s text-ds-secondary" role="status">Читаем файл…</p>}
+              {file.status === 'ready' && <p className="ds-body-s text-ds-secondary" role="status">Файл прочитан и будет учтён в плане</p>}
+              {file.status === 'error' && <p className="ds-body-s text-[#fa3448]" role="alert">{file.error}</p>}
+            </div>}
+            <button type="button" disabled={!current} title={current ? undefined : 'Доступно для версии 07.12'} className={`ds-btn ds-btn-sm ds-btn-secondary${current ? '' : ' ds-soon-ctl'}`} onClick={() => fileInput.current?.click()}>{file ? 'Выбрать другой файл' : 'Выбрать файл'}</button>
           </div>
         </>}
       </div>

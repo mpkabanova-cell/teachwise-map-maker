@@ -23,7 +23,7 @@ const FREE_DEFAULT_TYPE = 'Изучение и освоение нового';
 
 const referenceRow = (lesson: Lesson) => ({ id: lessonPlanId(lesson.subject, lesson.grade, lesson.lessonNumber), number: lesson.lessonNumber, unitTopic: lesson.unitTopic, hours: lesson.hours, topic: lesson.lessonTopic, lessonType: lessonTypeLabel(lesson.lessonType), sourceLessonType: lesson.sourceLessonType ?? lesson.lessonType, lessonGoal: lesson.goal, keyConcepts: lesson.keyConcepts, newConcepts: lesson.newConcepts, educationalResults: lesson.plannedResults, additionalContext: lesson.additionalContext, quarter: lesson.quarter, week: lesson.week });
 const knownType = (type: string | undefined): type is string => Boolean(type && (stagesByType[type] || type === COMBINED_LESSON_TYPE));
-export type CatalogChanges = { lessonType?: string | undefined; basePlan?: PlanJson | undefined };
+export type CatalogChanges = { lessonType?: string | undefined; basePlan?: PlanJson | undefined; attachmentText?: string | undefined };
 
 /** One exchange under the current contract: the model returns section 9, the service adds the constants and validates. */
 async function generateByContract(system: string, input: Record<string, unknown>, meta: PlanMeta, validate: (plan: Plan) => string[]): Promise<Plan> {
@@ -59,12 +59,13 @@ async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], dura
   const digests = await loadDigests(seriesNumbers, subject, grade);
   const course = buildLessonContext(lesson, digests);
   const wishes = notes?.trim() || null;
-  const adapt = Boolean(wishes) || duration !== DEFAULT_DURATION || typeChanged;
+  const attachment = changes.attachmentText?.trim() || null;
+  const adapt = Boolean(wishes) || Boolean(attachment) || duration !== DEFAULT_DURATION || typeChanged;
   const input = {
     // Cases 1a–1d: the teacher changed the type, the duration or added wishes; otherwise case 0a.
     operation: adapt ? 'adapt' : 'generate_from_reference',
     topic: lesson.lessonTopic, subject, grade, lessonType: lessonTypeLabel(type), durationMinutes: duration,
-    additionalPrompt: wishes, attachmentText: null,
+    additionalPrompt: wishes, attachmentText: attachment,
     reference: referenceRow(lesson),
     courseProgram: lessons.map(programRow),
     basePlan: adapt ? changes.basePlan ?? null : null,
@@ -90,7 +91,7 @@ async function generateFreeByContract(input: FreeLessonInput): Promise<Plan> {
   const request = {
     operation: 'generate',
     topic: input.topic, subject: input.subject, grade: input.grade, lessonType: lessonTypeLabel(type), durationMinutes: duration,
-    additionalPrompt: wishes, attachmentText: null, reference: similar ? referenceRow(similar) : null,
+    additionalPrompt: wishes, attachmentText: input.attachmentText?.trim() || null, reference: similar ? referenceRow(similar) : null,
     courseProgram: lessons.length ? lessons.map(programRow) : null,
     basePlan: null,
     requiredStages: stageSpecFor(type, duration) ?? null,
@@ -139,7 +140,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   throw new Error('Не удалось проверить готовый план');
 }
 
-export type FreeLessonInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
+export type FreeLessonInput = { subject: string; grade: string; topic: string; attachmentText?: string | undefined; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export const FREE_LESSON_TYPES = ['Изучение и освоение нового', 'Закрепление и применение', 'Систематизация и обобщение', 'Контроль и оценивание результатов'];
 
 /** Free mode: no reference row exists, so the topic and optional parameters come from the teacher. */

@@ -17,7 +17,7 @@
 - Validate teacher drafts with validateDraft (minutes total, titles) instead of the reference-matching generation checks; manual wording changes must not be rejected.
 - Build the plan .docx client-side with the docx package and parseLatex→OMML; formulas stay editable Word equations.
 - Export each stage as an indivisible lead row plus flowing paragraph rows, with a document-wide list allocator.
-- Put generated tasks in stage scenarios; distribute legacy supplements on conversion.
+- Put generated tasks in stage scenarios.
 - Flush mounted editable fields into the model before exports; persist pending drafts on pagehide.
 - Parse stage Markdown through stage-parts and retain teacher scenario, student actions, materials and result as separate editor fields; render both views and exports from those current fields so mode switches preserve edits.
 - Use free mode (source_mode "free") when no reference exists for the subject/grade; validate against a pseudo lesson and store freeInput on the EditorPlan so regeneration reuses it.
@@ -27,8 +27,9 @@
 - Keep «Мои уроки» (class = parallel + «А», lessons, last class) in browser storage via my-lessons.ts, beside the drafts; older drafts register on load.
 - Map the mockup's lesson types onto stagesByType keys (lesson-types.ts); an own topic defaults to «Изучение нового» in the current prompt only.
 - Persist generationInput in editor drafts and use its promptVersion for generation, retries and adaptation; reloads must not silently switch methodology.
-- Edit the lesson in place on the lesson page (LessonView receives update); no separate edit screen.
+- Edit the lesson in place (LessonView receives update); no edit screen.
 - Current prompt: exchange by its own contract (plan-contract.ts → stored Plan); old version unchanged.
 - Derive `operation` on the server from what differs from the reference row; a changed type validates against an effective lesson.
 - editorToPlanJson feeds the JSON download and `basePlan`; never persist basePlan or attachment text in drafts.
 - Match an own topic to a reference row lexically (reference-matcher.ts), as orientation only.
+- Read docx/pdf in the browser (attachment-text.ts); images go to /api/attachment-text.
