@@ -15,7 +15,7 @@ type Props = {
   /** Present when the plan is ready: every text of the page is edited in place. */
   update?: Update | undefined;
   onRetry?: () => void; onDownload: (k: DownloadKind) => void; onDelete: () => void;
-  onRegenerate: () => void; regenerating: boolean; canUndoRegenerate: boolean; onUndoRegenerate: () => void;
+  onRegenerate: (request?: string) => void | Promise<boolean | void>; regenerating: boolean; canUndoRegenerate: boolean; onUndoRegenerate: () => void;
   onAdapt?: () => void; adapting?: boolean;
 };
 const plainTrigger = (_open: boolean, text: string) => <span>{text}</span>;
@@ -24,6 +24,8 @@ const plainTrigger = (_open: boolean, text: string) => <span>{text}</span>;
 export function LessonView({ info, plan, status, free, update, onRetry, onDownload, onDelete, onRegenerate, regenerating, canUndoRegenerate, onUndoRegenerate, onAdapt, adapting = false }: Props) {
   const [flowOpen, setFlowOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [regenerationRequest, setRegenerationRequest] = useState('');
   const originalType = useRef<{ value: string | undefined } | undefined>(undefined);
   const ready = status === 'ready' && plan;
   if (plan && !originalType.current) originalType.current = { value: plan.header.lessonType };
@@ -78,11 +80,30 @@ export function LessonView({ info, plan, status, free, update, onRetry, onDownlo
                 <div className="flex items-center gap-2"><h2 className="ds-h4 whitespace-nowrap">Ход урока</h2><span className={`ds-badge ${planOverTime(plan) ? 'ds-badge-danger' : ''}`}>{total} минут</span></div>
                 {edit && <div className="flex flex-wrap items-center gap-4">
                   {canUndoRegenerate && <button type="button" className="ds-simple-brand-s" onClick={onUndoRegenerate}><Undo2 size={20} aria-hidden />Отменить замену</button>}
-                  <button type="button" className="ds-btn-regen" disabled={regenerating} onClick={onRegenerate}>{regenerating ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <Sparkle size={16} aria-hidden />}{regenerating ? 'Перегенерируем…' : 'Перегенерировать'}</button>
+                  <button type="button" className="ds-btn-regen" disabled={regenerating} aria-expanded={requestOpen} aria-controls="regeneration-form" onClick={() => setRequestOpen(o => !o)}>{regenerating ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <Sparkle size={16} aria-hidden />}{regenerating ? 'Перегенерируем…' : 'Перегенерировать'}</button>
                 </div>}
               </div>
               <button type="button" className="ds-ghost !p-0" aria-expanded={flowOpen} aria-label={flowOpen ? 'Свернуть ход урока' : 'Развернуть ход урока'} onClick={() => setFlowOpen(o => !o)}>{flowOpen ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}</button>
             </div>
+            {edit && requestOpen && <form id="regeneration-form" className="flex flex-col gap-4" onSubmit={async e => {
+              e.preventDefault();
+              if (regenerating) return;
+              const result = await onRegenerate(regenerationRequest.trim() || undefined);
+              if (result !== false) { setRequestOpen(false); setRegenerationRequest(''); }
+            }}>
+              <div>
+                <label htmlFor="regeneration-request" className="ds-label">Что изменить в ходе урока?</label>
+                <div className="relative">
+                  <textarea id="regeneration-request" className="ds-textarea" autoFocus maxLength={2000} value={regenerationRequest} disabled={regenerating} onChange={e => setRegenerationRequest(e.target.value)} aria-describedby="regeneration-hint" placeholder="Например, добавить работу в парах и заменить задания на более сложные" />
+                  <span className="ds-textarea-counter">{regenerationRequest.length}/2 000</span>
+                </div>
+                <p id="regeneration-hint" className="ds-body-s mt-2 text-ds-secondary">Можно оставить поле пустым для нового варианта. Изменится только ход урока — остальные блоки сохранятся.</p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" className="ds-btn ds-btn-outline" disabled={regenerating} onClick={() => setRequestOpen(false)}>Отмена</button>
+                <button type="submit" className="ds-btn ds-btn-brand" disabled={regenerating}>{regenerating && <LoaderCircle size={16} aria-hidden className="animate-spin" />}{regenerating ? 'Перегенерируем…' : 'Обновить ход урока'}</button>
+              </div>
+            </form>}
             {total > minutes && <div className="ds-banner" role="alert">Общее время этапов — {total} мин, это больше длительности урока ({minutes} мин). Сократите время этапов или перегенерируйте ход урока.</div>}
             {total < minutes && <p role="alert" className="ds-body-s text-ds-secondary">Сумма этапов {total} мин, а урок длится {minutes} мин. Черновик сохраняется, но для скачивания Word распределите время.</p>}
             {flowOpen && <StagesList plan={plan} update={edit} />}

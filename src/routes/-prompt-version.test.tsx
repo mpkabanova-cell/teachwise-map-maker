@@ -54,6 +54,7 @@ it('persists the old version selected in the dialog and reuses it for regenerati
   mount();
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(lessonDisplayTitle(lesson)) }));
   fireEvent.click(await screen.findByRole('button', { name: 'Перегенерировать' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить ход урока' }));
   await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledTimes(2));
   expect(vi.mocked(requestLessonPlan).mock.calls[1]?.[0]).toEqual(expected);
 });

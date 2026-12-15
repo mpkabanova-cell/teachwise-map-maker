@@ -175,8 +175,8 @@ function Index() {
     activeId.current = undefined; setActive(undefined); setPlan(undefined); setConfirmDelete(false);
     toast.success('Урок удалён');
   }
-  async function regenerateStages() {
-    const p = planRef.current; if (!p || regenerating) return;
+  async function regenerateStages(request?: string) {
+    const p = planRef.current; if (!p || regenerating) return false;
     setRegenerating(true);
     try {
       const previousInput = requests.current.get(p.id) ?? p.generationInput;
@@ -187,12 +187,13 @@ function Index() {
           : { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, durationMinutes: p.header.durationMinutes };
       // Current prompt: only «Ход урока» is regenerated from the teacher's current plan; the old version repeats its full generation.
       const stagesOnly = (input.promptVersion ?? 'v0712') !== 'old';
-      const result = await requestLessonPlan(stagesOnly ? { ...input, basePlan: editorToPlanJson(current()), regenerate: {} } : input);
+      const result = await requestLessonPlan(stagesOnly ? { ...input, basePlan: editorToPlanJson(current()), regenerate: request ? { request } : {} } : { ...input, notes: request || input.notes });
       const fresh = planToEditor(result);
       setPreviousStages(planRef.current?.stages);
       update(x => ({ ...x, stages: fresh.stages, source: x.source ? { ...x.source, lessonStages: result.lessonStages, lesson: { ...x.source.lesson, durationMinutes: result.lesson.durationMinutes } } : result }));
       toast.success('Ход урока обновлён. Остальные блоки не изменились.');
-    } catch (e) { console.error(e); toast.error('Не удалось перегенерировать ход урока. Текущая версия сохранена — можно продолжать работу.'); }
+      return true;
+    } catch (e) { console.error(e); toast.error('Не удалось перегенерировать ход урока. Текущая версия сохранена — можно продолжать работу.'); return false; }
     finally { setRegenerating(false); }
   }
   async function adapt() {
@@ -245,7 +246,7 @@ function Index() {
         selectedId={active?.id} isPrepared={isPrepared} planIdOf={planIdOf} onPickReference={pickReference} onPickMine={pickMine} onCreate={() => setDialog({ subject: cur.subject, grade: cur.grade })} />
       <div className="ds-preview">
         {active ? <LessonView key={`${active.id}-${editorKey}`} info={active.info} plan={plan} status={status} free={active.free} update={update} onRetry={retry} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)}
-          onRegenerate={() => void regenerateStages()} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
+          onRegenerate={regenerateStages} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
           onAdapt={() => void adapt()} adapting={adapting} />
           : <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><h1 className="ds-h3">Выберите урок</h1><p className="text-base leading-6 text-ds-secondary">Откройте урок в списке «Мои уроки» или создайте новый</p><button type="button" className="ds-btn ds-btn-brand min-w-[220px]" onClick={() => setDialog({ subject: cur.subject, grade: cur.grade })}>Создать урок</button></div>}
       </div>
