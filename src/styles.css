@@ -291,6 +291,9 @@
   .ds-text.result-rich ul, .ds-text.result-rich ol { margin: 0; padding-left: 24px; }
   .ds-text.result-rich li { margin: 0; padding-left: 0; }
   .ds-text.result-rich ul > li::marker { font-size: 0.75em; }
+  /* Key concepts: every list item is a chip */
+  .ds-text.ds-chips ul, .ds-text.ds-chips ol { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .ds-text.ds-chips li { margin: 0; padding: 6px 14px; border-radius: 16px; background: var(--ds-bg-secondary); font-size: 14px; line-height: 20px; font-weight: 500; }
   /* WYSIWYG */
   .ds-toolbar { position: fixed; z-index: 50; display: flex; align-items: center; gap: 2px; padding: 8px 12px; border-radius: 8px; background: var(--ds-bg-white); box-shadow: 0 8px 16px rgba(38, 52, 96, 0.05), 0 10px 28px rgba(38, 52, 96, 0.05), 0 12px 54px rgba(38, 52, 96, 0.05); }
   .ds-tool { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; font-size: 16px; line-height: 20px; color: var(--ds-text-default); }

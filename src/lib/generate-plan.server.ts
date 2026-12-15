@@ -1,7 +1,8 @@
 import { getLessons, lessonPlanId, type Lesson } from './lesson-data';
 import { stagesByType, stageSpecFor, validateLessonPlan, DEFAULT_DURATION, type Plan } from './lesson-plan';
 import { COMBINED_LESSON_TYPE, lessonTypeLabel } from './lesson-types';
-import { modelPlanToPlan, parseModelPlan, type PlanJson, type PlanMeta } from './plan-contract';
+import { modelPlanToPlan, parseModelPlan, parseModelStages, type PlanJson, type PlanMeta } from './plan-contract';
+import { buildUserMessage, type LessonRequest } from './lesson-request.server';
 import { matchReference } from './reference-matcher';
 import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.server';
 import { LEGACY_LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt-legacy.server';
@@ -14,7 +15,7 @@ import { legacyStagesByType } from './legacy-stage-schemas';
 
 export function buildSystemPrompt(duration: number = DEFAULT_DURATION, version: PromptVersion = 'v0712') {
   if (version === 'old') return LEGACY_LESSON_PLAN_SYSTEM_PROMPT;
-  return LESSON_PLAN_SYSTEM_PROMPT + '\n\n' + METHODICAL_RULES + '\nТехнический контракт сервиса: этот урок длится ровно ' + duration + ' минут; сумма stages[i].durationMinutes обязана быть ' + duration + '. Если передан requiredStages, используй точные названия, порядок и минуты его этапов. Если basePlan равен null, готового плана нет. Каждую формулу полностью заключай в \\( ... \\) (внутри строки) или \\[ ... \\] (отдельной формулой). Если поле correction не пустое, исправь перечисленные в нём ошибки и верни план целиком. Верни один законченный JSON-объект по разделу 9 без оболочек и внешнего текста.';
+  return LESSON_PLAN_SYSTEM_PROMPT + '\n\n' + METHODICAL_RULES + '\nТехнический контракт сервиса: этот урок длится ровно ' + duration + ' минут; сумма stages[i].durationMinutes обязана быть ' + duration + '. Данные запроса приходят в сообщении пользователя по шаблону сервиса; значение «не передано» означает, что параметра нет. Если в служебных параметрах передан requiredStages, используй точные названия, порядок и минуты его этапов. Каждую формулу полностью заключай в \\( ... \\) (внутри строки) или \\[ ... \\] (отдельной формулой). Если переданы «Замечания проверки», исправь перечисленные в них ошибки и верни ответ целиком. Верни один законченный JSON-объект по разделу 9 без оболочек и внешнего текста; только при запросе на перегенерацию хода урока верни объект с единственным полем stages.';
 }
 
 const cleanJson = (raw: string) => raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '').replace(/\\+(?=(?:frac|dfrac|tfrac|cdot|times|div|left|right|text|operatorname|neq|leq|geq|sqrt|overline|begin|end|\(|\)|\[|\]))/g, '\\\\').replace(/(?<!\\)\\(?!["\\/bfnrtu])/g, '\\\\');
@@ -23,21 +24,22 @@ const FREE_DEFAULT_TYPE = 'Изучение и освоение нового';
 
 const referenceRow = (lesson: Lesson) => ({ id: lessonPlanId(lesson.subject, lesson.grade, lesson.lessonNumber), number: lesson.lessonNumber, unitTopic: lesson.unitTopic, hours: lesson.hours, topic: lesson.lessonTopic, lessonType: lessonTypeLabel(lesson.lessonType), sourceLessonType: lesson.sourceLessonType ?? lesson.lessonType, lessonGoal: lesson.goal, keyConcepts: lesson.keyConcepts, newConcepts: lesson.newConcepts, educationalResults: lesson.plannedResults, additionalContext: lesson.additionalContext, quarter: lesson.quarter, week: lesson.week });
 const knownType = (type: string | undefined): type is string => Boolean(type && (stagesByType[type] || type === COMBINED_LESSON_TYPE));
-export type CatalogChanges = { lessonType?: string | undefined; basePlan?: PlanJson | undefined; attachmentText?: string | undefined };
+export type CatalogChanges = { lessonType?: string | undefined; basePlan?: PlanJson | undefined; attachmentText?: string | undefined; /** Present when only «Ход урока» of `basePlan` is regenerated. */ regenerate?: { request?: string | undefined } | undefined };
+type Regeneration = { request: string | null; current: PlanJson };
 
 /** One exchange under the current contract: the model returns section 9, the service adds the constants and validates. */
-async function generateByContract(system: string, input: Record<string, unknown>, meta: PlanMeta, validate: (plan: Plan) => string[]): Promise<Plan> {
+async function generateByContract(system: string, input: LessonRequest, meta: PlanMeta, validate: (plan: Plan) => string[], regeneration?: Regeneration): Promise<Plan> {
   const apiKey = process.env['PENROUTER_API_KEY'];
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
   const gateway = createLessonGateway(apiKey);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await gateway.stream(system, JSON.stringify({ ...input, correction }));
+    const raw = await gateway.stream(system, buildUserMessage(input, correction, regeneration));
     if (!raw) throw new Error('Пустой ответ генератора');
     let value: unknown;
     try { value = JSON.parse(cleanJson(raw)); }
-    catch (error) { console.warn('Invalid response', attempt, raw.length, String(error)); correction = 'Ответ не был корректным JSON или оборвался. Все обратные слэши в LaTeX должны быть удвоены. Верни один законченный объект по разделу 9.'; continue; }
-    const parsed = parseModelPlan(value);
+    catch (error) { console.warn('Invalid response', attempt, raw.length, String(error)); correction = 'Ответ не был корректным JSON или оборвался. Все обратные слэши в LaTeX должны быть удвоены. Верни один законченный объект.'; continue; }
+    const parsed = regeneration ? parseModelStages(value, regeneration.current) : parseModelPlan(value);
     const plan = parsed.plan && modelPlanToPlan(parsed.plan, meta);
     const errors = plan ? validate(plan) : parsed.errors;
     if (plan && errors.length === 0) return plan;
@@ -61,21 +63,22 @@ async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], dura
   const wishes = notes?.trim() || null;
   const attachment = changes.attachmentText?.trim() || null;
   const adapt = Boolean(wishes) || Boolean(attachment) || duration !== DEFAULT_DURATION || typeChanged;
-  const input = {
+  const regeneration: Regeneration | undefined = changes.regenerate && changes.basePlan ? { request: changes.regenerate.request?.trim() || null, current: changes.basePlan } : undefined;
+  const input: LessonRequest = {
     // Cases 1a–1d: the teacher changed the type, the duration or added wishes; otherwise case 0a.
     operation: adapt ? 'adapt' : 'generate_from_reference',
     topic: lesson.lessonTopic, subject, grade, lessonType: lessonTypeLabel(type), durationMinutes: duration,
     additionalPrompt: wishes, attachmentText: attachment,
     reference: referenceRow(lesson),
     courseProgram: lessons.map(programRow),
-    basePlan: adapt ? changes.basePlan ?? null : null,
-    requiredStages: stageSpec ?? null,
-    additionalContext: { currentDate: new Date().toISOString().slice(0, 10), seriesPosition: course.seriesPosition ?? null, forbiddenConcepts: course.forbiddenConcepts ?? [], sectionLessons: course.sectionLessons ?? null, previousSeriesTasks: course.previousSeriesTasks ?? [] },
+    // While regenerating, the current plan travels inside the regeneration request instead.
+    basePlan: adapt && !regeneration ? changes.basePlan ?? null : null,
+    service: { requiredStages: stageSpec ?? null, additionalContext: { currentDate: new Date().toISOString().slice(0, 10), seriesPosition: course.seriesPosition ?? null, forbiddenConcepts: course.forbiddenConcepts ?? [], sectionLessons: course.sectionLessons ?? null, previousSeriesTasks: course.previousSeriesTasks ?? [] } },
   };
   const meta: PlanMeta = { number: lesson.lessonNumber, title: lesson.lessonTopic, subject, grade, section: lesson.unitTopic, lessonType: type, durationMinutes: duration, quarter: lesson.quarter, week: lesson.week };
   const special = !typeChanged && lesson.lessonNumber === 39 && subject === 'Математика' && grade === '6 класс';
   const plan = await generateByContract(buildSystemPrompt(duration) + (special ? '\n\n' + SCENARIO_RULES : ''), input, meta,
-    candidate => [...validateLessonPlan(candidate, effective, false, duration), ...checkAgainstContext(candidate, lesson, digests), ...(special ? validateScenario(candidate) : [])]);
+    candidate => [...validateLessonPlan(candidate, effective, false, duration), ...checkAgainstContext(candidate, lesson, digests), ...(special ? validateScenario(candidate) : [])], regeneration);
   await saveDigest(makeDigest(plan, lesson.lessonNumber), subject, grade);
   return plan;
 }
@@ -88,18 +91,18 @@ async function generateFreeByContract(input: FreeLessonInput): Promise<Plan> {
   const lessons = getLessons(input.subject, input.grade);
   const similar = lessons.length ? matchReference(input.topic, lessons) : null;
   const wishes = [input.goal?.trim() ? `Цель урока, заданная учителем: ${input.goal.trim()}` : '', input.notes?.trim() ?? ''].filter(Boolean).join('\n') || null;
-  const request = {
+  const regeneration: Regeneration | undefined = input.regenerate && input.basePlan ? { request: input.regenerate.request?.trim() || null, current: input.basePlan } : undefined;
+  const request: LessonRequest = {
     operation: 'generate',
     topic: input.topic, subject: input.subject, grade: input.grade, lessonType: lessonTypeLabel(type), durationMinutes: duration,
     additionalPrompt: wishes, attachmentText: input.attachmentText?.trim() || null, reference: similar ? referenceRow(similar) : null,
     courseProgram: lessons.length ? lessons.map(programRow) : null,
     basePlan: null,
-    requiredStages: stageSpecFor(type, duration) ?? null,
-    additionalContext: { currentDate: new Date().toISOString().slice(0, 10) },
+    service: { requiredStages: stageSpecFor(type, duration) ?? null, additionalContext: { currentDate: new Date().toISOString().slice(0, 10) } },
   };
   const meta: PlanMeta = { number: 0, title: input.topic, subject: input.subject, grade: input.grade, section: '', lessonType: type, durationMinutes: duration, quarter: 0, week: 0 };
   const pseudo = { lessonNumber: 0, lessonTopic: input.topic, lessonType: type, goal: input.goal ?? '', keyConcepts: [], newConcepts: [], quarter: 0, week: 0, subject: input.subject, grade: input.grade } as unknown as Lesson;
-  return generateByContract(buildSystemPrompt(duration), request, meta, candidate => validateLessonPlan(candidate, pseudo, true, duration));
+  return generateByContract(buildSystemPrompt(duration), request, meta, candidate => validateLessonPlan(candidate, pseudo, true, duration), regeneration);
 }
 
 export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string, promptVersion: PromptVersion = 'v0712', changes: CatalogChanges = {}): Promise<Plan> {
@@ -140,7 +143,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   throw new Error('Не удалось проверить готовый план');
 }
 
-export type FreeLessonInput = { subject: string; grade: string; topic: string; attachmentText?: string | undefined; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
+export type FreeLessonInput = { subject: string; grade: string; topic: string; basePlan?: PlanJson | undefined; regenerate?: { request?: string | undefined } | undefined; attachmentText?: string | undefined; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export const FREE_LESSON_TYPES = ['Изучение и освоение нового', 'Закрепление и применение', 'Систематизация и обобщение', 'Контроль и оценивание результатов'];
 
 /** Free mode: no reference row exists, so the topic and optional parameters come from the teacher. */

@@ -185,7 +185,9 @@ function Index() {
         : previousInput && 'lessonNumber' in previousInput
           ? { ...previousInput, durationMinutes: p.header.durationMinutes }
           : { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, durationMinutes: p.header.durationMinutes };
-      const result = await requestLessonPlan(input);
+      // Current prompt: only «Ход урока» is regenerated from the teacher's current plan; the old version repeats its full generation.
+      const stagesOnly = (input.promptVersion ?? 'v0712') !== 'old';
+      const result = await requestLessonPlan(stagesOnly ? { ...input, basePlan: editorToPlanJson(current()), regenerate: {} } : input);
       const fresh = planToEditor(result);
       setPreviousStages(planRef.current?.stages);
       update(x => ({ ...x, stages: fresh.stages, source: x.source ? { ...x.source, lessonStages: result.lessonStages, lesson: { ...x.source.lesson, durationMinutes: result.lesson.durationMinutes } } : result }));

@@ -3,8 +3,8 @@ import type { Plan } from './lesson-plan';
 import type { PlanJson } from './plan-contract';
 import type { PromptVersion } from './prompt-versions';
 export type { PromptVersion } from './prompt-versions';
-export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; /** A type chosen instead of the reference one. */ lessonType?: string | undefined; /** The teacher's current plan, sent only when it is adapted. */ basePlan?: PlanJson | undefined; /** Text of the attached material, sent with this request only. */ attachmentText?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
-export type FreeGenerationInput = { subject: string; grade: string; topic: string; attachmentText?: string | undefined; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
+export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; /** A type chosen instead of the reference one. */ lessonType?: string | undefined; /** The teacher's current plan, sent only when it is adapted. */ basePlan?: PlanJson | undefined; /** Text of the attached material, sent with this request only. */ attachmentText?: string | undefined; /** Regenerate only «Ход урока» of `basePlan`, optionally by the teacher's request. */ regenerate?: { request?: string | undefined } | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
+export type FreeGenerationInput = { subject: string; grade: string; topic: string; basePlan?: PlanJson | undefined; regenerate?: { request?: string | undefined } | undefined; attachmentText?: string | undefined; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export type GenerationInput = ReferenceGenerationInput | FreeGenerationInput;
 
 type GenerationMessage = { plan?: Plan; error?: string };

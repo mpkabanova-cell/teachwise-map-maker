@@ -25,7 +25,7 @@ it('builds the stored plan from the contract and keeps every stage field for the
   if (!parsed.plan) throw new Error('Contract fixture rejected');
   const plan = modelPlanToPlan(parsed.plan, meta);
   expect(plan.lesson).toEqual(meta);
-  expect(plan.objectives.content).toBe('## Задачи урока\n\n1. Вычислять среднее арифметическое\n2. Проверять результат');
+  expect(plan.objectives.content).toBe('## Задачи урока\n\n- Вычислять среднее арифметическое\n- Проверять результат');
   expect(plan.homework.content).toBe('');
   expect(plan.lessonStages[0]?.content.match(/Деятельность учителя/g)).toHaveLength(1);
   const editor = planToEditor(plan);

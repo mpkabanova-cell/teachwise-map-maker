@@ -46,7 +46,7 @@ export function MaterialsBlock() {
 const Field = ({ edit, html, label, onChange, className = '' }: { edit: boolean; html: string; label: string; onChange: (v: string) => void; className?: string }) =>
   edit ? <Editable label={label} value={html} onChange={onChange} className={`result-rich ds-text ${className}`} /> : <RichView html={html} className={`ds-text ${className}`} />;
 
-/** «Tasks Block / Opened»: goal (when the hero has none), tasks, planned results and key concepts. */
+/** «Tasks Block / Opened»: goal (when the hero has none), key concepts as chips, planned results and tasks. A single group of results carries no group heading. */
 export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPlan; withGoal: boolean; update?: Update | undefined; warning?: string | undefined }) {
   const [open, setOpen] = useState(true);
   const edit = Boolean(update);
@@ -54,16 +54,16 @@ export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPl
   const title = withGoal ? 'Цель, задачи, результаты и основные понятия' : 'Задачи, результаты и основные понятия';
   return <section className="ds-block" aria-label={title}>
     <div className="ds-block-head">
-      <h2 className="ds-h3 flex min-w-0 flex-1 items-center gap-2">{title}{warning && <TooltipProvider delayDuration={0}><Tooltip><TooltipTrigger asChild><span tabIndex={0} aria-label={warning} className="inline-flex text-[#f5821f]"><AlertCircle size={20} aria-hidden fill="currentColor" stroke="white" /></span></TooltipTrigger><TooltipContent>{warning}</TooltipContent></Tooltip></TooltipProvider>}</h2>
+      <h2 className="ds-h4 flex min-w-0 flex-1 items-center gap-2">{title}{warning && <TooltipProvider delayDuration={0}><Tooltip><TooltipTrigger asChild><span tabIndex={0} aria-label={warning} className="inline-flex text-[#f5821f]"><AlertCircle size={20} aria-hidden fill="currentColor" stroke="white" /></span></TooltipTrigger><TooltipContent>{warning}</TooltipContent></Tooltip></TooltipProvider>}</h2>
       <button type="button" className="ds-ghost !p-0" aria-expanded={open} aria-label={open ? 'Свернуть блок' : 'Развернуть блок'} onClick={() => setOpen(o => !o)}>{open ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}</button>
     </div>
     {open && <div className="ds-block-body">
-      {withGoal && <div className="ds-section"><h3 className="ds-h4">Цель урока</h3><Field edit={edit} label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
-      <div className="ds-section"><h3 className="ds-h4">Задачи урока</h3><Field edit={edit} label="Задачи урока" html={plan.objectives} onChange={v => set(p => ({ ...p, objectives: v }))} /></div>
-      <div className="ds-section"><h3 className="ds-h4">Планируемые результаты</h3>
-        {plan.results.map(r => <div key={r.id} className="ds-group"><h4 className="ds-h5">{r.label}</h4><Field edit={edit} label={`${r.label} результаты`} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
+      {withGoal && <div className="ds-section"><h3 className="ds-h5">Цель урока</h3><Field edit={edit} label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
+      <div className="ds-section"><h3 className="ds-h5">Основные понятия</h3><Field edit={edit} label="Основные понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} className="ds-chips" /></div>
+      <div className="ds-section"><h3 className="ds-h5">Планируемые результаты</h3>
+        {plan.results.map(r => <div key={r.id} className="ds-group">{plan.results.length > 1 && <h4 className="ds-group-label">{r.label}</h4>}<Field edit={edit} label={plan.results.length > 1 ? `${r.label} результаты` : 'Планируемые результаты'} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
       </div>
-      <div className="ds-section"><h3 className="ds-h4">Основные понятия</h3><Field edit={edit} label="Основные понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} /></div>
+      <div className="ds-section"><h3 className="ds-h5">Задачи урока</h3><Field edit={edit} label="Задачи урока" html={plan.objectives} onChange={v => set(p => ({ ...p, objectives: v }))} /></div>
     </div>}
   </section>;
 }
@@ -94,7 +94,7 @@ export function StagesList({ plan, update }: { plan: EditorPlan; update?: Update
           <div className="ds-step-title flex pr-10"><span className="mr-1 shrink-0">Этап {i + 1}.</span>{edit ? <Editable as="h3" label={`Название этапа ${i + 1}`} singleLine value={s.title} onChange={v => setStage(s.id, { title: v })} className="min-w-0 flex-1" /> : <h3 className="min-w-0 flex-1">{s.title}</h3>}</div>
           {(edit || plainText(s.goal)) && <div className="ds-step-goal"><span>Цель этапа: </span>{edit ? <Editable as="span" label={`Цель этапа ${i + 1}`} placeholder="Укажите цель этапа" value={s.goal} onChange={v => setStage(s.id, { goal: v })} className="result-rich rich-inline" /> : <RichView html={s.goal} className="rich-inline inline" />}</div>}
         </div>
-        {edit ? <Editable label={`Сценарий этапа ${i + 1}`} value={s.scenario} onChange={v => setStage(s.id, { scenario: v })} className="result-rich ds-text" /> : <RichView html={s.scenario} className="ds-text" />}
+        <div className="ds-group"><h4 className="ds-group-label">Действия учителя</h4>{edit ? <Editable label={`Сценарий этапа ${i + 1}`} value={s.scenario} onChange={v => setStage(s.id, { scenario: v })} className="result-rich ds-text" /> : <RichView html={s.scenario} className="ds-text" />}</div>
         {extra(s, i)}
         {i === plan.stages.length - 1 && plainText(plan.homework) && <div id="block-homework" className="ds-group"><h4 className="ds-group-label">{plan.labels.homework}</h4>{edit ? <Editable label="Домашнее задание" value={plan.homework} onChange={v => update?.(p => ({ ...p, homework: v }))} className="result-rich ds-text" /> : <RichView html={plan.homework} className="ds-text" />}</div>}
       </div>

@@ -75,7 +75,7 @@ export function LessonView({ info, plan, status, free, update, onRetry, onDownlo
           <section id="block-stages" className="ds-block flex flex-col gap-4" aria-label="Ход урока">
             <div className="ds-block-head flex-wrap !gap-x-6 gap-y-2">
               <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <div className="flex items-center gap-2"><h2 className="ds-h3 whitespace-nowrap">Ход урока</h2><span className={`ds-badge ${planOverTime(plan) ? 'ds-badge-danger' : ''}`}>{total} минут</span></div>
+                <div className="flex items-center gap-2"><h2 className="ds-h4 whitespace-nowrap">Ход урока</h2><span className={`ds-badge ${planOverTime(plan) ? 'ds-badge-danger' : ''}`}>{total} минут</span></div>
                 {edit && <div className="flex flex-wrap items-center gap-4">
                   {canUndoRegenerate && <button type="button" className="ds-simple-brand-s" onClick={onUndoRegenerate}><Undo2 size={20} aria-hidden />Отменить замену</button>}
                   <button type="button" className="ds-btn-regen" disabled={regenerating} onClick={onRegenerate}>{regenerating ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <Sparkle size={16} aria-hidden />}{regenerating ? 'Перегенерируем…' : 'Перегенерировать'}</button>

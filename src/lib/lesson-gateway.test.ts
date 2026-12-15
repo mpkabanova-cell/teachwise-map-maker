@@ -22,3 +22,19 @@ it('requests GPT-6 Luna and reads streamed content', async () => {
   ]);
   expect(text).toBe('готовый план');
 });
+
+it('answers from the reserve GigaChat model when the main model fails', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response('{"error":{"message":"unavailable"}}', { status: 503 }))
+    .mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"резервный план"}}]}\n\ndata: [DONE]\n\n'));
+  vi.stubGlobal('fetch', fetchMock);
+  const fallback = { url: 'https://fallback.test/chat/completions', model: 'GigaChat/GigaChat-3-Pro', headers: { Authorization: 'Bearer x' }, usage: false };
+  const text = await createLessonGateway('test-key', fallback).stream('system', 'lesson');
+  expect(text).toBe('резервный план');
+  expect(fetchMock.mock.calls[1]?.[0]).toBe(fallback.url);
+  expect(JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body)).model).toBe('GigaChat/GigaChat-3-Pro');
+});
+it('reports the main model failure when no reserve model is connected', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":{"message":"unavailable"}}', { status: 503 })));
+  await expect(createLessonGateway('test-key', null).stream('system', 'lesson')).rejects.toThrow('unavailable');
+});

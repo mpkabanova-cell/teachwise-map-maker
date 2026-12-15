@@ -185,7 +185,7 @@ export function editorToMarkdown(p: EditorPlan): string {
     `**Цель урока:** ${richToMd(p.header.goal)}`,
     `## ${L.materials}`, p.materials.map(m => `- **${m.title}** — ${m.note}`).join('\n'),
     `## ${L.tasksAndResults}`, `### ${L.objectives}`, richToMd(p.objectives),
-    `### ${L.results}`, ...p.results.map(r => `**${r.label}**\n\n${richToMd(r.content)}`),
+    `### ${L.results}`, ...p.results.map(r => p.results.length > 1 ? `**${r.label}**\n\n${richToMd(r.content)}` : richToMd(r.content)),
     `### ${L.concepts}`, richToMd(p.concepts),
     `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
     ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),

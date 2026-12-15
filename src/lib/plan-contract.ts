@@ -35,6 +35,14 @@ export function parseModelPlan(value: unknown): { plan: ModelPlan; errors: [] } 
   return { plan: undefined, errors: [...new Set(errors)].slice(0, 12) };
 }
 
+const stagesOnlySchema = z.object({ stages: z.array(modelStage).min(1) }).strict();
+/** Regeneration answer: only the stages come back, the other blocks stay as the teacher has them. */
+export function parseModelStages(value: unknown, current: PlanJson): { plan: ModelPlan; errors: [] } | { plan: undefined; errors: string[] } {
+  const parsed = stagesOnlySchema.safeParse(value);
+  if (!parsed.success) return { plan: undefined, errors: ['Ответ должен быть объектом только с полем stages по схеме этапа'] };
+  return { plan: { goal: current.goal || '—', objectives: current.objectives.length ? current.objectives : ['—'], concepts: current.concepts, educationalResults: current.educationalResults.length ? current.educationalResults : ['—'], stages: parsed.data.stages }, errors: [] };
+}
+
 const FIELD_LABEL = /\*\*(?:Цель этапа|Деятельность учителя|Деятельность учащихся|Материалы|Результат этапа):?\*\*:?/gi;
 /** Model strings must not carry the editor's field labels or the markup quirks the editor cannot render. */
 const clean = (value: string) => value.replace(/\r\n/g, '\n').replace(FIELD_LABEL, '').replace(/^ {2,}(?=\d+\.\s|\*\*)/gm, '').replace(/²/g, '^2').replace(/³/g, '^3').trim();
@@ -47,7 +55,7 @@ export function modelPlanToPlan(model: ModelPlan, meta: PlanMeta): Plan {
   return {
     lesson: { ...meta },
     goal: { content: `## Цель урока\n\n${oneLine(model.goal)}` },
-    objectives: { content: `## Задачи урока\n\n${unique(model.objectives).map((item, i) => `${i + 1}. ${item}`).join('\n')}` },
+    objectives: { content: `## Задачи урока\n\n${unique(model.objectives).map(item => `- ${item}`).join('\n')}` },
     plannedResults: { title: '## Планируемые результаты', table: `| Группа результатов | Содержание |\n|---|---|\n| Предметные | ${unique(model.educationalResults).join('; ')} |` },
     keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${unique(model.concepts).join('; ') || '—'} | — |` },
     prerequisites: { title: '## Опорные знания и умения', content: '' },

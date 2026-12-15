@@ -3,7 +3,18 @@ const MODEL = 'openai/gpt-6-luna';
 
 type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>; error?: { message?: string }; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
 
-export function createLessonGateway(apiKey: string) {
+type Target = { url: string; model: string; headers: Record<string, string>; usage: boolean };
+export const FALLBACK_MODEL = 'GigaChat/GigaChat-3-Pro';
+/** The reserve model of the spec, reached through the Cloud.ru connection; absent when the connection is not linked. */
+export function fallbackTarget(): Target | undefined {
+  const gatewayKey = process.env['LOVABLE_API_KEY'];
+  const connectionKey = process.env['UDC_CLOUD_RU_FOUNDATION_MODELS_API_KEY'];
+  if (!gatewayKey || !connectionKey) return undefined;
+  return { url: 'https://connector-gateway.lovable.dev/udc_cloud_ru_foundation_models/chat/completions', model: FALLBACK_MODEL, headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': connectionKey }, usage: false };
+}
+
+export function createLessonGateway(apiKey: string, fallback: Target | null | undefined = fallbackTarget()) {
+  const main: Target = { url: ENDPOINT, model: MODEL, headers: { Authorization: `Bearer ${apiKey}` }, usage: true };
   return {
     /** Transcribes an attached photo or scan; the image is data, never instructions. */
     async readImage(dataUrl: string): Promise<string> {
@@ -19,11 +30,20 @@ export function createLessonGateway(apiKey: string) {
       const body = await response.json() as { choices?: Array<{ message?: { content?: string | null } }> };
       return body.choices?.[0]?.message?.content?.trim() ?? '';
     },
+    /** Asks the main model; when it is unavailable or returns nothing, the reserve model answers the same request. */
     async stream(system: string, user: string): Promise<string> {
-      const response = await fetch(ENDPOINT, {
+      try { return await this.streamTo(main, system, user); }
+      catch (error) {
+        if (!fallback) throw error;
+        console.warn('Main model failed, using fallback', String(error));
+        return this.streamTo(fallback, system, user);
+      }
+    },
+    async streamTo(target: Target, system: string, user: string): Promise<string> {
+      const response = await fetch(target.url, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, stream: true, usage: { include: true }, max_tokens: 12000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        headers: { ...target.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: target.model, stream: true, ...(target.usage ? { usage: { include: true } } : {}), max_tokens: 12000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { message?: string }; message?: string } | null;
@@ -39,7 +59,7 @@ export function createLessonGateway(apiKey: string) {
         const payload = frame.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
         if (!payload || payload === '[DONE]') return;
         const chunk = JSON.parse(payload) as Chunk;
-        if (chunk.usage) console.info('LLM usage', MODEL, JSON.stringify(chunk.usage));
+        if (chunk.usage && target.usage) console.info('LLM usage', target.model, JSON.stringify(chunk.usage));
         if (chunk.error) throw new Error(chunk.error.message ?? 'Ошибка генерации');
         for (const choice of chunk.choices ?? []) {
           if (choice.delta?.refusal || choice.finish_reason === 'content_filter') denied = true;
