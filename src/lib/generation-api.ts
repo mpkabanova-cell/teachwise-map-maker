@@ -1,8 +1,9 @@
 import type { Plan } from './lesson-plan';
 
+import type { PlanJson } from './plan-contract';
 import type { PromptVersion } from './prompt-versions';
 export type { PromptVersion } from './prompt-versions';
-export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
+export type ReferenceGenerationInput = { subject: string; grade: string; lessonNumber: number; /** A type chosen instead of the reference one. */ lessonType?: string | undefined; /** The teacher's current plan, sent only when it is adapted. */ basePlan?: PlanJson | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export type FreeGenerationInput = { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: PromptVersion | undefined };
 export type GenerationInput = ReferenceGenerationInput | FreeGenerationInput;
 

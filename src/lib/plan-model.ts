@@ -3,6 +3,8 @@ import { findLesson, lessonPlanId, lessonDisplayTitle } from './lesson-data';
 import type { Plan } from './lesson-plan';
 import type { GenerationInput } from './generation-api';
 import { stageParts } from './stage-parts';
+import { lessonTypeLabel } from './lesson-types';
+import type { PlanJson } from './plan-contract';
 
 /** Versioned, editable plan. Rich fields hold a restricted HTML subset; formulas are <span data-tex="..."></span>. */
 export const EDITOR_VERSION = 1;
@@ -188,6 +190,32 @@ export function editorToMarkdown(p: EditorPlan): string {
     `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
     ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),
   ].filter(Boolean).join('\n\n');
+}
+
+/** One string per list item or paragraph of a rich field. Needs a DOM. */
+function richItems(html: string): string[] {
+  if (!html) return [];
+  const root = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html').body.firstElementChild;
+  const items = root ? [...root.querySelectorAll('li')].filter(li => !li.querySelector('li')) : [];
+  const texts = items.length ? items.map(li => richToMd(li.innerHTML)) : richToMd(html).split(/\n+/);
+  return texts.map(t => t.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(t => t && t !== '—');
+}
+
+/** The plan JSON of the service contract, built from the teacher's current fields: the JSON download and the base plan for adaptation. Needs a DOM. */
+export function editorToPlanJson(p: EditorPlan): PlanJson {
+  const homework = richToMd(p.homework).trim();
+  return {
+    title: plain(p.header.title), subject: p.header.subject, grade: p.header.grade, lessonType: lessonTypeLabel(p.header.lessonType), durationMinutes: p.header.durationMinutes,
+    goal: richToMd(p.header.goal),
+    concepts: richItems(p.concepts),
+    educationalResults: p.results.flatMap(r => richItems(r.content)),
+    objectives: richItems(p.objectives),
+    stages: p.stages.map((s, i) => ({
+      title: s.title, durationMinutes: Number(s.minutes) || 0, goal: richToMd(s.goal),
+      teacherActivity: richToMd(s.scenario) + (i === p.stages.length - 1 && homework ? `\n\n**${p.labels.homework}:**\n\n${homework}` : ''),
+      studentActivity: richToMd(s.students ?? ''), result: richToMd(s.result ?? ''), materials: richItems(s.materials ?? ''),
+    })),
+  };
 }
 
 /** Card and its download read the teacher's current editor fields, not the initial AI copy. */

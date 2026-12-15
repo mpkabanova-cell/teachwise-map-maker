@@ -14,9 +14,9 @@ import { Toaster } from '@/components/ui/sonner';
 import { requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
 import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, stagesByType } from '@/lib/lesson-plan';
-import { COMBINED_LESSON_TYPE, lessonTypeKey } from '@/lib/lesson-types';
+import { COMBINED_LESSON_TYPE, lessonTypeKey, lessonTypeLabel } from '@/lib/lesson-types';
 import { loadMyLessons, removeLesson, saveMyLessons, upsertLesson, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
-import { editorToCardPlan, editorToMarkdown, planToEditor, validateDraft, type EditorPlan } from '@/lib/plan-model';
+import { editorToCardPlan, editorToMarkdown, editorToPlanJson, planToEditor, validateDraft, type EditorPlan } from '@/lib/plan-model';
 import { createAutosave, deleteDraft, hasDraft, listDraftIds, loadDraft, saveDraft } from '@/lib/plan-storage';
 import aiOrb from '@/assets/ai-orb.webp.asset.json';
 import avatar from '@/assets/avatar.png.asset.json';
@@ -100,7 +100,9 @@ function Index() {
     setGenerating(g => new Set(g).add(id)); setFailed(f => { const n = new Set(f); n.delete(id); return n; });
     try {
       const result = await requestLessonPlan(input);
-      const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: input, ...('topic' in input ? { freeInput: input, lessonNumber: 0 } : {}) };
+      // The base plan is a one-off snapshot for this request; drafts keep only the parameters.
+      const { basePlan: _basePlan, ...stored } = input as GenerationInput & { basePlan?: unknown };
+      const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: stored as GenerationInput, ...('topic' in input ? { freeInput: input, lessonNumber: 0 } : {}) };
       if ('topic' in input) fresh.header = { ...fresh.header, title: input.topic };
       saveDraft(fresh); setDraftTick(t => t + 1);
       if (activeId.current === id) setPlan(fresh);
@@ -114,11 +116,14 @@ function Index() {
     if (r.lesson) {
       const l = r.lesson; const id = planIdOf(l);
       commitStore(s => upsertLesson(s, { id, subject: r.subject, grade: r.grade, title: lessonDisplayTitle(l), lessonNumber: l.lessonNumber, createdAt: Date.now() }));
-      const info: LessonInfo = { title: lessonDisplayTitle(l), subject: r.subject, grade: r.grade, lessonType: l.lessonType, durationMinutes: r.durationMinutes, goal: l.goal };
+      const current = r.promptVersion !== 'old';
+      const type = current && r.lessonType && lessonTypeLabel(r.lessonType) !== lessonTypeLabel(l.lessonType) ? r.lessonType : undefined;
+      const info: LessonInfo = { title: lessonDisplayTitle(l), subject: r.subject, grade: r.grade, lessonType: type ?? l.lessonType, durationMinutes: r.durationMinutes, goal: l.goal };
       const existing = loadDraft(id);
       show(id, info, false);
-      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && (existing.generationInput?.promptVersion ?? 'v0712') === r.promptVersion) return;
-      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
+      if (existing && existing.header.durationMinutes === r.durationMinutes && !r.notes && lessonTypeLabel(existing.header.lessonType) === lessonTypeLabel(info.lessonType) && (existing.generationInput?.promptVersion ?? 'v0712') === r.promptVersion) return;
+      // A plan the teacher already has becomes the base for adapting it to the changed parameters.
+      void generate(id, { subject: r.subject, grade: r.grade, lessonNumber: l.lessonNumber, ...(type ? { lessonType: type } : {}), ...(existing && current ? { basePlan: editorToPlanJson(existing) } : {}), ...(r.notes ? { notes: r.notes } : {}), durationMinutes: r.durationMinutes, promptVersion: r.promptVersion });
       return;
     }
     const id = `free-${Date.now()}`;
@@ -162,7 +167,7 @@ function Index() {
       download(`plan-uroka-${n}.docx`, await planDocxBlob(p));
     } else if (kind === 'card') { const card = editorToCardPlan(p); if (card) download(`tekhkarta-${n}.doc`, await techCardWordFile(card)); }
     else if (kind === 'markdown') download(`urok-${n}.md`, editorToMarkdown(p), 'text/markdown;charset=utf-8');
-    else download(`urok-${n}.json`, JSON.stringify(p, null, 2), 'application/json;charset=utf-8');
+    else download(`urok-${n}.json`, JSON.stringify(editorToPlanJson(p), null, 2), 'application/json;charset=utf-8');
   }
   function doDelete() {
     if (!active) return;
@@ -192,6 +197,19 @@ function Index() {
     const p = planRef.current; if (!p || adapting) return;
     setAdapting(true);
     try {
+      const version = p.generationInput?.promptVersion ?? p.freeInput?.promptVersion ?? 'v0712';
+      const previous = p.generationInput;
+      if (version !== 'old' && !p.freeInput && findLesson(p.header.subject, p.header.grade, p.lessonNumber)) {
+        // A reference lesson stays tied to its row: the current plan is adapted to the chosen type.
+        const key = lessonTypeKey(lessonTypeLabel(p.header.lessonType)) ?? p.header.lessonType;
+        const notes = previous && 'lessonNumber' in previous ? previous.notes : undefined;
+        const input: GenerationInput = { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, lessonType: key, ...(notes ? { notes } : {}), durationMinutes: p.header.durationMinutes, promptVersion: version };
+        const fresh = planToEditor(await requestLessonPlan({ ...input, basePlan: editorToPlanJson(current()) }));
+        update(x => ({ ...fresh, id: x.id, generationInput: input, header: { ...fresh.header, title: x.header.title } }));
+        setEditorKey(k => k + 1);
+        toast.success('Урок адаптирован под новый тип');
+        return;
+      }
       const type = freeTypeInput(p.header.lessonType);
       const goal = plainText(p.header.goal);
       const input = { subject: p.header.subject, grade: p.header.grade, topic: plainText(p.header.title), ...type, ...(goal ? { goal } : {}), durationMinutes: p.header.durationMinutes, promptVersion: p.generationInput?.promptVersion ?? p.freeInput?.promptVersion ?? 'v0712' };

@@ -77,7 +77,7 @@ it('keeps the old methodology for free generation', async () => {
 });
 const contractAnswer = (titles: string[], minutes: number[]) => ({
   goal: 'Научиться применять способ.', objectives: ['Применить способ.', 'Проверить результат.'],
-  plannedResults: { subject: ['Решать задачи изученным способом'] }, concepts: ['способ'],
+  educationalResults: ['Решать задачи изученным способом'], concepts: ['способ'],
   stages: titles.map((title, i) => ({ title, durationMinutes: minutes[i] ?? 0, goal: 'Проверить способ.', teacherActivity: 'Предложите задачу.', studentActivity: 'Решают задачу и объясняют решение.', result: 'Получен и проверен ответ.', materials: i === 0 ? ['Рабочий лист'] : [] })),
 });
 it('exchanges catalog data with the model by the current contract', async () => {
@@ -88,7 +88,7 @@ it('exchanges catalog data with the model by the current contract', async () => 
   const result = await generatePlan(1);
   expect(stream).toHaveBeenCalledTimes(1);
   const input = JSON.parse(String(stream.mock.calls[0]?.[1])) as Record<string, unknown> & { reference: { id: string; lessonGoal: string }; courseProgram: { id: string }[] };
-  expect(input).toMatchObject({ operation: 'generate', source_mode: 'catalog', topic: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, additionalPrompt: null, basePlan: null });
+  expect(input).toMatchObject({ operation: 'generate_from_reference', topic: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, additionalPrompt: null, basePlan: null });
   expect(input.reference.lessonGoal).toBe(lesson.goal);
   expect(input.courseProgram).toHaveLength(getLessons('Математика', '6 класс').length);
   expect(input.courseProgram[0]?.id).toBe(input.reference.id);
@@ -120,13 +120,50 @@ it('rejects an answer whose stage minutes do not total the chosen duration', asy
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes.map((m, i) => i === 0 ? m + 1 : m))));
   await expect(generatePlan(1)).rejects.toThrow('Не удалось проверить готовый план');
 });
-it('sends a free topic without a chosen type as a combined lesson', async () => {
+it('adapts a reference lesson to a type the teacher chose instead of the reference one', async () => {
   vi.stubEnv('PENROUTER_API_KEY', 'test-key');
-  stream.mockResolvedValue(JSON.stringify(contractAnswer(['Мотивация и постановка цели', 'Открытие нового знания', 'Первичное закрепление', 'Самостоятельная работа', 'Подведение итогов и рефлексия'], [5, 15, 10, 10, 5])));
+  const lesson = lessonFixture();
+  const spec = stageSpecFor('Контроль и оценивание результатов', 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель', concepts: [], educationalResults: [], objectives: [], stages: [] };
+  const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: 'Контроль и оценивание результатов', basePlan });
+  const input = JSON.parse(String(stream.mock.calls[0]?.[1]));
+  expect(input).toMatchObject({ operation: 'adapt', lessonType: 'Контроль и оценивание', basePlan: { title: lesson.lessonTopic } });
+  expect(input.reference.lessonType).toBe('Изучение нового');
+  expect(input.requiredStages.names).toHaveLength(5);
+  expect(result.lessonStages).toHaveLength(5);
+  expect(result.lesson.lessonType).toBe('Контроль и оценивание результатов');
+});
+it('does not send a base plan when nothing in the reference lesson was changed', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const lesson = lessonFixture();
+  const spec = stageSpecFor(lesson.lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'x', durationMinutes: 45, goal: '', concepts: [], educationalResults: [], objectives: [], stages: [] } });
+  expect(JSON.parse(String(stream.mock.calls[0]?.[1]))).toMatchObject({ operation: 'generate_from_reference', basePlan: null });
+});
+it('passes the similar reference row for a teacher\'s own topic in a subject with a programme', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const lesson = lessonFixture(39);
+  const spec = stageSpecFor('Изучение и освоение нового', 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  const result = await generateFreePlan({ subject: 'Математика', grade: '6 класс', topic: lesson.lessonTopic.toLocaleUpperCase('ru') });
+  const input = JSON.parse(String(stream.mock.calls[0]?.[1]));
+  expect(input.operation).toBe('generate');
+  expect(input.reference.number).toBe(39);
+  expect(input.courseProgram).toHaveLength(getLessons('Математика', '6 класс').length);
+  expect(result.lesson.title).toBe(lesson.lessonTopic.toLocaleUpperCase('ru'));
+});
+it('sends a free topic without a chosen type as «Изучение нового»', async () => {
+  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
+  const learning = stageSpecFor('Изучение и освоение нового', 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(learning.names, learning.minutes)));
   const result = await generateFreePlan({ subject: 'Астрономия', grade: '10 класс', topic: 'Фазы Луны', goal: 'Объяснять смену фаз' });
   const input = JSON.parse(String(stream.mock.calls[0]?.[1]));
-  expect(input).toMatchObject({ operation: 'generate', source_mode: 'free', topic: 'Фазы Луны', lessonType: 'Комбинированный', reference: null, courseProgram: null, requiredStages: null });
+  expect(input).toMatchObject({ operation: 'generate', topic: 'Фазы Луны', lessonType: 'Изучение нового', reference: null, courseProgram: null });
+  expect(input).not.toHaveProperty('source_mode');
+  expect(input.requiredStages.names).toHaveLength(8);
   expect(input.additionalPrompt).toContain('Объяснять смену фаз');
-  expect(result.lesson.lessonType).toBe('Комбинированный урок');
-  expect(result.lessonStages).toHaveLength(5);
+  expect(result.lesson.lessonType).toBe('Изучение и освоение нового');
+  expect(result.lessonStages).toHaveLength(8);
 });

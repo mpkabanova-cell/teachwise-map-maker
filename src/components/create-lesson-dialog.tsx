@@ -4,7 +4,7 @@ import { DsDropdown, useDismiss } from '@/components/ds-controls';
 import { getLessons, grades, lessonDisplayTitle, subjects, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, LESSON_DURATIONS } from '@/lib/lesson-plan';
 import { PROMPT_VERSIONS, type PromptVersion } from '@/lib/prompt-versions';
-import { LESSON_TYPE_OPTIONS, lessonTypeLabel } from '@/lib/lesson-types';
+import { LESSON_TYPE_OPTIONS, lessonTypeKey, lessonTypeLabel } from '@/lib/lesson-types';
 
 export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; notes?: string | undefined; promptVersion: PromptVersion; afterLessonNumber?: number | undefined };
 export type CreateLessonInitial = { subject?: string | undefined; grade?: string | undefined; lesson?: Lesson | undefined };
@@ -12,6 +12,8 @@ export type CreateLessonInitial = { subject?: string | undefined; grade?: string
 const gradeOptions = grades.map(g => ({ value: g, label: String(Number.parseInt(g, 10)) }));
 const subjectOptions = subjects.map(s => ({ value: s, label: s }));
 const typeOptions = LESSON_TYPE_OPTIONS.map(o => ({ value: o.label, label: o.label }));
+/** A teacher's own topic is «Изучение нового» until another type is chosen. */
+const FREE_DEFAULT_TYPE = 'Изучение нового';
 const durationOptions = LESSON_DURATIONS.map(d => ({ value: String(d), label: `${d} минут` }));
 
 /** «Создание урока»: subject, parallel and topic are required; type, duration, wishes and materials are optional. */
@@ -36,11 +38,14 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const valid = Boolean(subject && grade && topic.trim().length >= 3 && (!needsAfter || after));
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !suggest) onCancel(); }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey); }, [onCancel, suggest]);
   const resetTopic = () => { setLesson(undefined); setAfter(undefined); };
-  const pick = (l: Lesson) => { setLesson(l); setTopic(lessonDisplayTitle(l)); setAfter(undefined); setSuggest(false); };
-  const shownType = lesson ? lessonTypeLabel(lesson.lessonType) : type;
+  const pick = (l: Lesson) => { setLesson(l); setType(undefined); setTopic(lessonDisplayTitle(l)); setAfter(undefined); setSuggest(false); };
+  // The old prompt keeps its own rules: the reference type is fixed and a free topic has no default type.
+  const current = prompt !== 'old';
+  const referenceType = lesson && lessonTypeLabel(lesson.lessonType);
+  const shownType = lesson ? (current && type) || referenceType : type ?? (current ? FREE_DEFAULT_TYPE : undefined);
   const submit = () => {
     if (!valid || !subject || !grade) return;
-    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? lesson.lessonType : type, durationMinutes: Number(duration), notes: wishes.trim() || undefined, promptVersion: prompt, afterLessonNumber: needsAfter ? Number(after) : undefined });
+    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? (shownType && shownType !== referenceType ? lessonTypeKey(shownType) ?? lesson.lessonType : lesson.lessonType) : shownType, durationMinutes: Number(duration), notes: wishes.trim() || undefined, promptVersion: prompt, afterLessonNumber: needsAfter ? Number(after) : undefined });
   };
   return <div className="ds-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="create-lesson-title" className="ds-modal">
@@ -74,7 +79,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
           <DsDropdown label="После какого урока" placeholder="Выберите тему урока" value={after} options={reference.map(l => ({ value: String(l.lessonNumber), label: `${l.lessonNumber}. ${lessonDisplayTitle(l)}` }))} onChange={setAfter} />
         </div>}
         <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
-          <div><span className="ds-label">Тип урока</span><DsDropdown label="Тип урока" placeholder="Выберите тип урока" value={shownType} options={typeOptions} disabled={Boolean(lesson)} onChange={setType} /></div>
+          <div><span className="ds-label">Тип урока</span><DsDropdown label="Тип урока" placeholder="Выберите тип урока" value={shownType} options={typeOptions} disabled={Boolean(lesson) && !current} onChange={setType} /></div>
           <div><span className="ds-label">Длительность</span><DsDropdown label="Длительность" value={duration} options={durationOptions} onChange={setDuration} /></div>
         </div>
       </div>

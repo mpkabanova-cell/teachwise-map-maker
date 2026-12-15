@@ -5,7 +5,7 @@ import { planToEditor } from './plan-model';
 const answer = {
   goal: 'Научиться находить среднее арифметическое.',
   objectives: ['1. Вычислять среднее арифметическое', 'Проверять результат'],
-  plannedResults: { subject: ['Находить среднее арифметическое; объяснять способ'] },
+  educationalResults: ['Находить среднее арифметическое; объяснять способ'],
   concepts: ['среднее арифметическое', 'среднее арифметическое', 'сумма'],
   stages: [{ title: '1. Мотивация', durationMinutes: 45, goal: 'Вызвать интерес.', teacherActivity: '**Деятельность учителя** Предложите задачу: \\(\\frac{3+5}{2}\\).\n\n1. Спросите ответ.', studentActivity: 'Вычисляют и объясняют.', result: 'Получен ответ 4.', materials: [] }],
 };
@@ -14,6 +14,7 @@ const meta = { number: 0, title: 'Среднее арифметическое', 
 it('accepts only the keys of the unified contract', () => {
   expect(parseModelPlan(answer).errors).toEqual([]);
   expect(parseModelPlan({ ...answer, lessonContent: 'x' }).errors[0]).toContain('Лишние поля');
+  expect(parseModelPlan({ ...answer, plannedResults: { subject: ['x'] } }).errors[0]).toContain('Лишние поля');
   const { concepts: _omitted, ...withoutConcepts } = answer;
   expect(parseModelPlan(withoutConcepts).errors).toContain('Нет обязательного поля concepts');
   expect(parseModelPlan({ ...answer, stages: [{ ...answer.stages[0], durationMinutes: 4.5 }] }).errors).toContain('Неверное значение поля stages.0.durationMinutes');

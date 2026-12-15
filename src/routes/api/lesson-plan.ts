@@ -3,12 +3,15 @@ import { z } from 'zod';
 import { generationStreamResponse } from '@/lib/generation-stream.server';
 import type { GenerationInput } from '@/lib/generation-api';
 import { LESSON_DURATIONS } from '@/lib/lesson-plan';
+import { planJsonSchema } from '@/lib/plan-contract';
 
 const duration = z.number().int().refine(v => (LESSON_DURATIONS as readonly number[]).includes(v)).optional();
 const referenceInput = z.object({
   subject: z.string().trim().min(1).max(80),
   grade: z.string().trim().min(1).max(40),
   lessonNumber: z.number().int().min(1).max(170),
+  lessonType: z.string().max(80).optional(),
+  basePlan: planJsonSchema.optional(),
   notes: z.string().trim().max(2000).optional(),
   durationMinutes: duration,
   promptVersion: z.enum(['v0712', 'old']).optional(),
@@ -33,7 +36,7 @@ export const Route = createFileRoute('/api/lesson-plan')({
       return generationStreamResponse(async () => {
         const { generatePlan, generateFreePlan } = await import('@/lib/generate-plan.server');
         return 'lessonNumber' in input
-          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes, input.promptVersion)
+          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes, input.promptVersion, { lessonType: input.lessonType, basePlan: input.basePlan })
           : generateFreePlan(input);
       });
     },
