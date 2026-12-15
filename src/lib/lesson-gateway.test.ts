@@ -38,3 +38,17 @@ it('reports the main model failure when no reserve model is connected', async ()
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":{"message":"unavailable"}}', { status: 503 })));
   await expect(createLessonGateway('test-key', null).stream('system', 'lesson')).rejects.toThrow('unavailable');
 });
+it('records the request body and the raw answer of every model call without the keys', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response('{"error":{"message":"unavailable"}}', { status: 503 }))
+    .mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"{\\"goal\\":1}"}}]}\n\ndata: [DONE]\n\n'));
+  vi.stubGlobal('fetch', fetchMock);
+  const fallback = { url: 'https://fallback.test/chat/completions', model: 'GigaChat/GigaChat-3-Pro', headers: { Authorization: 'Bearer secret-fallback' }, usage: false };
+  const trace: import('./generation-api').ModelExchange[] = [];
+  await createLessonGateway('secret-main', fallback, trace).stream('system', 'lesson');
+  expect(trace).toHaveLength(2);
+  expect(trace[0]).toMatchObject({ model: 'openai/gpt-6-luna', response: null, error: 'unavailable' });
+  expect(trace[1]).toMatchObject({ model: 'GigaChat/GigaChat-3-Pro', response: '{"goal":1}' });
+  expect((trace[1]?.request as { messages: unknown }).messages).toEqual([{ role: 'system', content: 'system' }, { role: 'user', content: 'lesson' }]);
+  expect(JSON.stringify(trace)).not.toContain('secret');
+});

@@ -49,7 +49,7 @@ it('persists the old version selected in the dialog and reuses it for regenerati
   const expected = { subject: 'Математика', grade: '6 класс', lessonNumber: 1, durationMinutes: 45, promptVersion: 'old' };
   const id = lessonPlanId(lesson.subject, lesson.grade, 1);
   await waitFor(() => expect(loadDraft(id)?.generationInput).toEqual(expected));
-  expect(requestLessonPlan).toHaveBeenCalledWith(expected);
+  expect(requestLessonPlan).toHaveBeenCalledWith(expected, expect.any(Function));
   first.unmount();
   mount();
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(lessonDisplayTitle(lesson)) }));

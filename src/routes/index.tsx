@@ -1,12 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronDown, Infinity as InfinityIcon } from 'lucide-react';
+import { Bell, Braces, ChevronDown, Infinity as InfinityIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { CreateLessonDialog, type CreateLessonInitial, type CreateLessonRequest } from '@/components/create-lesson-dialog';
 import { plainText } from '@/components/ds-controls';
 import type { DownloadKind } from '@/components/lesson-blocks';
 import { LessonSidebar } from '@/components/lesson-sidebar';
 import { LessonView, type LessonInfo } from '@/components/lesson-view';
+import { ModelTraceSheet } from '@/components/model-trace-sheet';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { FormatToolbar } from '@/components/rich-editor';
 import { techCardWordFile } from '@/components/tech-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -15,6 +17,7 @@ import { requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
 import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, stagesByType } from '@/lib/lesson-plan';
 import { COMBINED_LESSON_TYPE, lessonTypeKey, lessonTypeLabel } from '@/lib/lesson-types';
+import { saveTrace } from '@/lib/model-trace';
 import { loadMyLessons, removeLesson, saveMyLessons, upsertLesson, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
 import { editorToCardPlan, editorToMarkdown, editorToPlanJson, planToEditor, validateDraft, type EditorPlan } from '@/lib/plan-model';
 import { createAutosave, deleteDraft, hasDraft, listDraftIds, loadDraft, saveDraft } from '@/lib/plan-storage';
@@ -41,6 +44,8 @@ function download(name: string, content: string | Blob, type = '') {
   const a = document.createElement('a'); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** Every generation keeps its model request and answer for the prototype's «Обмен с моделью» drawer. */
+const ask = (id: string, input: GenerationInput) => requestLessonPlan(input, trace => saveTrace(id, trace));
 const freeTypeInput = (type: string | undefined) => {
   if (!type) return {};
   const key = lessonTypeKey(type) ?? (type in stagesByType || type === COMBINED_LESSON_TYPE ? type : undefined);
@@ -62,6 +67,7 @@ function Index() {
   const [editorKey, setEditorKey] = useState(0);
   const [previousStages, setPreviousStages] = useState<EditorPlan['stages']>();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [traceOpen, setTraceOpen] = useState(false);
   const [draftTick, setDraftTick] = useState(0);
   const autosave = useMemo(() => createAutosave(s => { if (s === 'error') toast.error('Не удалось сохранить изменения. Правки на странице не потеряны.'); if (s === 'saved') setDraftTick(t => t + 1); }), []);
   const activeId = useRef<string | undefined>(undefined);
@@ -99,7 +105,7 @@ function Index() {
     requests.current.set(id, input);
     setGenerating(g => new Set(g).add(id)); setFailed(f => { const n = new Set(f); n.delete(id); return n; });
     try {
-      const result = await requestLessonPlan(input);
+      const result = await ask(id, input);
       // The base plan is a one-off snapshot for this request; drafts keep only the parameters.
       const { basePlan: _basePlan, attachmentText: _attachmentText, ...stored } = input as GenerationInput & { basePlan?: unknown };
       const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: stored as GenerationInput, ...('topic' in stored ? { freeInput: stored, lessonNumber: 0 } : {}) };
@@ -187,7 +193,7 @@ function Index() {
           : { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, durationMinutes: p.header.durationMinutes };
       // Current prompt: only «Ход урока» is regenerated from the teacher's current plan; the old version repeats its full generation.
       const stagesOnly = (input.promptVersion ?? 'v0712') !== 'old';
-      const result = await requestLessonPlan(stagesOnly ? { ...input, basePlan: editorToPlanJson(current()), regenerate: request ? { request } : {} } : { ...input, notes: request || input.notes });
+      const result = await ask(p.id, stagesOnly ? { ...input, basePlan: editorToPlanJson(current()), regenerate: request ? { request } : {} } : { ...input, notes: request || input.notes });
       const fresh = planToEditor(result);
       setPreviousStages(planRef.current?.stages);
       update(x => ({ ...x, stages: fresh.stages, source: x.source ? { ...x.source, lessonStages: result.lessonStages, lesson: { ...x.source.lesson, durationMinutes: result.lesson.durationMinutes } } : result }));
@@ -207,7 +213,7 @@ function Index() {
         const key = lessonTypeKey(lessonTypeLabel(p.header.lessonType)) ?? p.header.lessonType;
         const notes = previous && 'lessonNumber' in previous ? previous.notes : undefined;
         const input: GenerationInput = { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, lessonType: key, ...(notes ? { notes } : {}), durationMinutes: p.header.durationMinutes, promptVersion: version };
-        const fresh = planToEditor(await requestLessonPlan({ ...input, basePlan: editorToPlanJson(current()) }));
+        const fresh = planToEditor(await ask(p.id, { ...input, basePlan: editorToPlanJson(current()) }));
         update(x => ({ ...fresh, id: x.id, generationInput: input, header: { ...fresh.header, title: x.header.title } }));
         setEditorKey(k => k + 1);
         toast.success('Урок адаптирован под новый тип');
@@ -216,7 +222,7 @@ function Index() {
       const type = freeTypeInput(p.header.lessonType);
       const goal = plainText(p.header.goal);
       const input = { subject: p.header.subject, grade: p.header.grade, topic: plainText(p.header.title), ...type, ...(goal ? { goal } : {}), durationMinutes: p.header.durationMinutes, promptVersion: p.generationInput?.promptVersion ?? p.freeInput?.promptVersion ?? 'v0712' };
-      const fresh = planToEditor(await requestLessonPlan(input));
+      const fresh = planToEditor(await ask(p.id, input));
       update(x => ({ ...fresh, id: x.id, generationInput: input, lessonNumber: x.lessonNumber, freeInput: input, header: { ...fresh.header, title: x.header.title, subject: x.header.subject, grade: x.header.grade, lessonType: x.header.lessonType, durationMinutes: x.header.durationMinutes } }));
       setEditorKey(k => k + 1);
       toast.success('Урок адаптирован под новый тип');
@@ -238,7 +244,12 @@ function Index() {
       <div className="flex items-center gap-2">
         <span className="ds-nav-item text-ds-brand" title="Скоро" aria-disabled="true"><InfinityIcon size={20} aria-hidden /></span>
         <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-white" title="Скоро" aria-disabled="true"><Bell size={20} aria-hidden /></span>
-        <img src={avatar.url} alt="" width={40} height={40} className="h-10 w-10 rounded-[8.57px] object-cover" />
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild><button type="button" aria-label="Профиль" className="h-10 w-10 shrink-0 overflow-hidden rounded-[8.57px]"><img src={avatar.url} alt="" width={40} height={40} className="h-10 w-10 object-cover" /></button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="ds-menu border-0 p-2">
+            <DropdownMenuItem className="ds-menu-item" onSelect={() => setTraceOpen(true)}><Braces size={20} aria-hidden />Обмен с моделью (JSON)</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
     <div className="ds-layout">
@@ -253,5 +264,6 @@ function Index() {
     </div>
     {dialog && <CreateLessonDialog initial={dialog} onCancel={() => setDialog(undefined)} onCreate={create} />}
     {deleteDialog}
+    <ModelTraceSheet open={traceOpen} onOpenChange={setTraceOpen} lessonId={active?.id} lessonTitle={active ? plainText(plan?.header.title ?? active.info.title) : undefined} />
   </div>;
 }

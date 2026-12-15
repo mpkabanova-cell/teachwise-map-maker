@@ -4,7 +4,7 @@ import { Braces, Image as ImageIcon, Link2, List, ListOrdered, Minus, Radical, S
 import aiOrb from '@/assets/ai-orb.webp.asset.json';
 import { Button } from '@/components/ui/button';
 
-const ALLOWED = new Set(['p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'span']);
+const ALLOWED = new Set(['p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
 const RENAME: Record<string, string> = { b: 'strong', i: 'em', strike: 's', del: 's', div: 'p', h1: 'p', h2: 'p', h3: 'p', h4: 'p' };
 
 /** Keeps only the supported formatting; formulas survive as <span data-tex>. Converts Word inline styles. */

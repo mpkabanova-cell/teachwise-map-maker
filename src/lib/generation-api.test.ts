@@ -14,3 +14,10 @@ it('surfaces the safe generation error', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('data: {"error":"Не удалось сформировать план. Попробуйте ещё раз."}\n\n')));
   await expect(requestLessonPlan({ subject: 'Математика', grade: '6 класс', lessonNumber: 63 })).rejects.toThrow('Не удалось сформировать план');
 });
+it('hands the model exchange of the generation to the caller, also when the plan failed', async () => {
+  const trace = [{ model: 'm', request: { messages: [] }, response: '{}' }];
+  const seen: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(`data: ${JSON.stringify({ error: 'Не удалось сформировать план', trace })}\n\n`)));
+  await expect(requestLessonPlan({ subject: 'Математика', grade: '6 класс', lessonNumber: 63 }, t => seen.push(t))).rejects.toThrow('Не удалось сформировать план');
+  expect(seen).toEqual([trace]);
+});

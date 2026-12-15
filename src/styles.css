@@ -92,6 +92,9 @@
   .result-rich h4 { font-size: 1rem; font-weight: 700; margin: 1rem 0 0.45rem; }
   .result-rich blockquote { border-left: 2px solid var(--color-primary); padding: 0.4rem 0 0.4rem 1rem; margin: 1rem 0; }
   .result-table-scroll { max-width: 100%; overflow-x: auto; margin: 1rem 0; }
+  .ds-text table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  .ds-text th, .ds-text td { padding: 8px; text-align: left; vertical-align: top; border: 1px solid var(--ds-border-secondary); }
+  .ds-text th { background: var(--ds-bg-primary); font-weight: 500; }
   .result-rich table { width: 100%; table-layout: fixed; border-collapse: collapse; }
   .result-rich th, .result-rich td { padding: 0.65rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; border-bottom: 1px solid var(--color-border); }
   .result-rich th { background: var(--color-secondary); }

@@ -6,7 +6,7 @@
 - Keep each connected subject/grade reference as generated JSON from the uploaded spreadsheet, preserving source lesson types alongside normalized stage types; this prevents rereading Excel for each request.
 - Resolve lessons, context, validation, display titles and draft IDs by subject, grade and lesson number; this prevents same-number lessons from different courses colliding while retaining legacy sixth-grade draft IDs.
 - Namespace algebra digest numeric storage keys by grade using grade × 1000 + lesson number and retain legacy mathematics keys; this isolates course histories without changing the existing digest schema.
-- Keep the full approved methodology prompt and AI request in server-only modules; this protects the prompt/key and lets server-side validation reject malformed plans.
+- Build the prompt and AI request in server-only modules and never send keys to the browser; the prototype shows request bodies and raw answers (trace) at the owner's request.
 - Use the same-origin streaming TanStack Start route for lesson generation and regeneration; heartbeat frames keep long validations connected while only complete server-validated plans reach teachers.
 - Rank lessons by the academic calendar (Mon–Fri teaching dates outside inclusive vacations, grade-1 break only for grade 1) without filtering any out; teachers keep the full syllabus and accurate lesson load.
 - Use the server-held PENROUTER_API_KEY with OpenRouter GPT-6 Luna (openai/gpt-6-luna) for streamed one-shot lesson generation and reject any plan whose stage durations do not total exactly the teacher's chosen duration (LESSON_DURATIONS; stage schemas scaled by scaleStageMinutes); this protects the key and prevents invalid plans from reaching teachers.

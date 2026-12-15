@@ -39,7 +39,7 @@ export function TechCard({ plan, forExport = false }: { plan: Plan; forExport?: 
     </tbody></table>
     <h2>Организационно-деятельностный блок</h2>
     <table className="tc-meta"><tbody>
-      <Row label="Основные понятия">{concepts ? <ResultList text={concepts} /> : '—'}</Row>
+      <Row label="Ключевые понятия">{concepts ? <ResultList text={concepts} /> : '—'}</Row>
       <Row label="Новые понятия">{newConcepts ? <ResultList text={newConcepts} /> : '—'}</Row>
       {plan.prerequisites?.content?.trim() ? <Row label="Опорные знания и умения"><T>{withoutTitle(plan.prerequisites.content, 'Опорные знания и умения')}</T></Row> : null}
       <Row label="Межпредметные связи"><Blank /></Row>

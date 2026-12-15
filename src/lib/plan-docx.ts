@@ -23,10 +23,11 @@ function toMath(nodes: MathNode[]): MathComponent[] {
 }
 
 type Fmt = { bold?: boolean; italics?: boolean; underline?: object; strike?: boolean };
-type Block = { children: ParagraphChild[]; list?: { ordered: boolean; level: number; ref: string } };
+type Block = { children: ParagraphChild[]; list?: { ordered: boolean; level: number; ref: string }; table?: HTMLElement };
+type Flow = Paragraph | Table;
 
 /** Restricted HTML → Word paragraphs with runs, lists, links and OMML formulas. */
-function richToParagraphs(html: string, base: { size?: number; bold?: boolean } = {}, opts: { keepNext?: boolean; alignment?: (typeof AlignmentType)[keyof typeof AlignmentType]; nextList?: () => string } = {}): Paragraph[] {
+function richToParagraphs(html: string, base: { size?: number; bold?: boolean } = {}, opts: { keepNext?: boolean; alignment?: (typeof AlignmentType)[keyof typeof AlignmentType]; nextList?: () => string } = {}): Flow[] {
   if (!html?.trim()) return [];
   const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
   const blocks: Block[] = [];
@@ -49,6 +50,7 @@ function richToParagraphs(html: string, base: { size?: number; bold?: boolean } 
   const block = (node: Node, level: number, list?: { ordered: boolean; ref: string }) => {
     if (node instanceof HTMLElement) {
       const tag = node.tagName.toLowerCase();
+      if (tag === 'table') { current = null; blocks.push({ children: [], table: node }); return; }
       if (tag === 'p' || tag === 'div') { current = null; const b = ensure(); node.childNodes.forEach(c => inline(c, {}, b.children)); current = null; return; }
       if (tag === 'ul' || tag === 'ol') { current = null; const ref = tag === 'ol' ? (opts.nextList?.() ?? `num-${listCounter++}`) : 'bullets'; node.childNodes.forEach(c => block(c, list ? level + 1 : 0, { ordered: tag === 'ol', ref })); current = null; return; }
       if (tag === 'li') {
@@ -60,7 +62,17 @@ function richToParagraphs(html: string, base: { size?: number; bold?: boolean } 
     inline(node, {}, ensure().children);
   };
   doc.body.firstChild?.childNodes.forEach(n => block(n, 0));
-  return blocks.filter(b => b.children.length).map(b => new Paragraph({
+  // A Markdown table becomes an editable Word table; header cells are bold.
+  const wordTable = (el: HTMLElement) => {
+    const trs = [...el.querySelectorAll('tr')];
+    const columns = Math.max(1, ...trs.map(tr => tr.children.length));
+    return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: trs.map(tr => new TableRow({ children: Array.from({ length: columns }, (_, k) => {
+      const source = tr.children[k]; const runs: ParagraphChild[] = [];
+      source?.childNodes.forEach(c => inline(c, source.tagName === 'TH' ? { bold: true } : {}, runs));
+      return new TableCell({ borders: { top: THIN, bottom: THIN, left: THIN, right: THIN }, margins: { top: 60, bottom: 60, left: 100, right: 100 }, children: [new Paragraph({ children: runs })] });
+    }) })) });
+  };
+  return blocks.filter(b => b.table || b.children.length).map(b => b.table ? wordTable(b.table) : new Paragraph({
     children: b.children, spacing: { after: 60, line: 276 }, keepLines: false, widowControl: true, keepNext: !!opts.keepNext, ...(opts.alignment ? { alignment: opts.alignment } : {}),
     ...(b.list ? { numbering: { reference: b.list.ref, level: Math.min(b.list.level, 2) } } : {}),
   }));
@@ -68,6 +80,8 @@ function richToParagraphs(html: string, base: { size?: number; bold?: boolean } 
 
 const text = (t: string, o: { bold?: boolean; size?: number; color?: string } = {}) => new TextRun({ text: t, font: FONT, size: o.size ?? 22, bold: !!o.bold, ...(o.color ? { color: o.color } : {}) });
 const heading = (t: string, size = 28) => new Paragraph({ children: [text(t, { bold: true, size })], spacing: { before: 280, after: 120 }, keepNext: true, keepLines: true });
+/** Word needs a paragraph after a table that ends a cell. */
+const withTail = (items: Flow[]): Flow[] => items.at(-1) instanceof Table ? [...items, new Paragraph('')] : items;
 const plainText = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 
 export function buildPlanDocument(p: EditorPlan) {
@@ -88,20 +102,20 @@ export function buildPlanDocument(p: EditorPlan) {
   const stageRows = p.stages.flatMap((s, i) => {
     const scenario = rich(s.scenario);
     const lead = scenario.shift() ?? new Paragraph('');
-    const cell = (children: Paragraph[], time = '') => new TableRow({ children: [
+    const cell = (content: Flow[], time = '') => { const children = withTail(content); return new TableRow({ children: [
       new TableCell({ width: { size: 1000, type: WidthType.DXA }, borders: { top: NONE, bottom: NONE, left: NONE, right: THIN }, margins: { top: 0, bottom: 0, left: 0, right: 100 }, children: [new Paragraph({ children: [text(time, { bold: true })] })] }),
       new TableCell({ width: { size: CONTENT - 1000, type: WidthType.DXA }, borders: { top: NONE, bottom: NONE, left: NONE, right: NONE }, margins: { top: 0, bottom: 60, left: 160, right: 0 }, children }),
-    ] });
+    ] }); };
     const goal = rich(`<p><strong>Цель этапа. </strong>${s.goal.replace(/<\/?p>/g, ' ').trim() || '—'}</p>`, {}, { keepNext: true });
     return [
       new TableRow({ cantSplit: true, children: [
         new TableCell({ width: { size: 1000, type: WidthType.DXA }, borders: { top: NONE, bottom: NONE, left: NONE, right: THIN }, margins: { top: 120, bottom: 0, left: 0, right: 100 }, children: [new Paragraph({ children: [text(`${s.minutes} мин`, { bold: true })] })] }),
         new TableCell({ width: { size: CONTENT - 1000, type: WidthType.DXA }, borders: { top: NONE, bottom: NONE, left: NONE, right: NONE }, margins: { top: 120, bottom: 60, left: 160, right: 0 }, children: [
-          new Paragraph({ children: [text(`Этап ${i + 1}. ${s.title}`, { bold: true })], keepNext: true, keepLines: true, spacing: { after: 60 } }), ...goal, lead,
+          new Paragraph({ children: [text(`Этап ${i + 1}. ${s.title}`, { bold: true })], keepNext: true, keepLines: true, spacing: { after: 60 } }), ...goal, ...withTail([lead]),
         ] }),
       ] }),
       ...scenario.map(paragraph => cell([paragraph])),
-      ...([['Действия учеников', s.students], ['Результат этапа', s.result], ['Материалы', s.materials]] as const).flatMap(([label, value]) => [cell([new Paragraph({ children: [text(`${label}:`, { bold: true })], keepNext: true })]), ...rich(value || '<p>—</p>').map(paragraph => cell([paragraph]))]),
+      ...([['Действия учеников', s.students], ['Результат этапа', s.result], ['Материалы', s.materials]] as const).filter(([label, value]) => label !== 'Материалы' || Boolean(plainText(value ?? '').replace('—', '').trim())).flatMap(([label, value]) => [cell([new Paragraph({ children: [text(`${label}:`, { bold: true })], keepNext: true })]), ...rich(value || '<p>—</p>').map(paragraph => cell([paragraph]))]),
       ...(i === p.stages.length - 1 && plainText(p.homework).trim() ? [cell([new Paragraph({ children: [text(`${L.homework}:`, { bold: true })], keepNext: true, spacing: { before: 120 } })]), ...rich(p.homework).map(paragraph => cell([paragraph]))] : []),
     ];
   });

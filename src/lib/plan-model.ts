@@ -33,7 +33,7 @@ export type EditorPlan = {
   source?: Plan;
 };
 
-export const DEFAULT_LABELS: EditorPlan['labels'] = { materials: 'Материалы к уроку', tasksAndResults: 'Задачи и результаты', objectives: 'Задачи урока', results: 'Планируемые результаты', concepts: 'Основные понятия', newConcepts: 'Новые понятия', stages: 'Ход урока', content: 'Задания и ответы', homework: 'Домашнее задание' };
+export const DEFAULT_LABELS: EditorPlan['labels'] = { materials: 'Материалы к уроку', tasksAndResults: 'Задачи и результаты', objectives: 'Задачи урока', results: 'Планируемые результаты', concepts: 'Ключевые понятия', newConcepts: 'Новые понятия', stages: 'Ход урока', content: 'Задания и ответы', homework: 'Домашнее задание' };
 
 export const DEFAULT_MATERIALS: Material[] = [
   { id: 'presentation', title: 'Презентация', note: 'Учителю и классу · проблемная ситуация, объяснение и самопроверка', status: 'create' },
@@ -54,7 +54,7 @@ export function mdToRich(md: string): Rich {
     .replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$/g, (_m, a?: string, b?: string, c?: string) => { formulas.push((a ?? b ?? c ?? '').replace(/\s*\n\s*/g, ' ')); return `@@F${formulas.length - 1}@@`; });
   const html = (marked.parse(protectedMd, { async: false, gfm: true, breaks: false }) as string)
     .replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g, '<p><strong>$1</strong></p>')
-    .replace(/<\/?(?:table|thead|tbody|tr|th|td|hr|code|pre|blockquote)[^>]*>/g, m => (/<\/(?:td|th)>/.test(m) ? ' ' : /<\/tr>/.test(m) ? '<br>' : ''))
+    .replace(/<\/?(?:hr|code|pre|blockquote)[^>]*>/g, '').replace(/<(table|thead|tbody|tr|th|td)\s[^>]*>/g, '<$1>')
     .replace(/@@F(\d+)@@/g, (_m, i: string) => mathSpan(formulas[Number(i)] ?? ''))
     .replace(/\n+/g, '').trim();
   return html;
@@ -133,7 +133,7 @@ export const isLegacyPlan = (v: unknown): v is Plan => !!v && typeof v === 'obje
 export function toEditorPlan(v: unknown): EditorPlan {
   if (isEditorPlan(v)) {
     const restored = v.newConcepts === undefined && v.source ? planToEditor(v.source) : undefined;
-    return { ...v, labels: { ...DEFAULT_LABELS, ...v.labels }, concepts: restored?.concepts ?? v.concepts, newConcepts: v.newConcepts ?? restored?.newConcepts ?? '', stages: distributeContent(v.stages.map((s, i) => {
+    return { ...v, labels: { ...DEFAULT_LABELS, ...v.labels, ...(v.labels?.concepts === 'Основные понятия' ? { concepts: DEFAULT_LABELS.concepts } : {}) }, concepts: restored?.concepts ?? v.concepts, newConcepts: v.newConcepts ?? restored?.newConcepts ?? '', stages: distributeContent(v.stages.map((s, i) => {
       const source = stageParts(v.source?.lessonStages[i]?.content ?? '');
       return { ...s, students: s.students ?? mdToRich(source.students), materials: s.materials ?? mdToRich(source.materials), result: s.result ?? mdToRich(source.result) };
     }), v.content), content: '' };
@@ -177,6 +177,7 @@ export function richToMd(html: string): string {
     if (tag === 'a') return `[${inner()}](${n.getAttribute('href') ?? ''})`;
     if (tag === 'br') return '\n';
     if (tag === 'p' || tag === 'div') return `${inner().trim()}\n\n`;
+    if (tag === 'table') return [...n.querySelectorAll('tr')].map((tr, i) => { const cells = [...tr.children].map(c => [...c.childNodes].map(x => walk(x, listDepth)).join('').replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|').trim()); return `| ${cells.join(' | ')} |${i === 0 ? `\n|${cells.map(() => '---').join('|')}|` : ''}`; }).join('\n') + '\n\n';
     if (tag === 'ul' || tag === 'ol') return [...n.children].map((li, i) => `${'  '.repeat(listDepth)}${tag === 'ol' ? `${i + 1}.` : '-'} ${[...li.childNodes].map(c => walk(c, listDepth + 1)).join('').trim()}`).join('\n') + '\n\n';
     return inner();
   };
@@ -193,8 +194,8 @@ export function editorToMarkdown(p: EditorPlan): string {
     `## ${L.tasksAndResults}`, `### ${L.objectives}`, richToMd(p.objectives),
     `### ${L.results}`, ...p.results.map(r => p.results.length > 1 ? `**${r.label}**\n\n${richToMd(r.content)}` : richToMd(r.content)),
     `### ${L.concepts}`, richToMd(p.concepts),
-    `### ${L.newConcepts}`, richToMd(p.newConcepts),
-    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}\n\n**Материалы:**\n${richToMd(s.materials ?? '') || '—'}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
+    ...(plain(p.newConcepts) ? [`### ${L.newConcepts}`, richToMd(p.newConcepts)] : []),
+    `## ${L.stages}`, ...p.stages.map((s, i) => `### Этап ${i + 1}. ${s.title} — ${s.minutes} мин\n\n**Цель этапа:** ${richToMd(s.goal) || '—'}\n\n**Действия учителя:**\n${richToMd(s.scenario)}\n\n**Действия учеников:**\n${richToMd(s.students ?? '') || '—'}\n\n**Результат этапа:**\n${richToMd(s.result ?? '') || '—'}${plain(s.materials ?? '') && plain(s.materials ?? '') !== '—' ? `\n\n**Материалы:**\n${richToMd(s.materials ?? '')}` : ''}${i === p.stages.length - 1 && richToMd(p.homework).trim() ? `\n\n**${L.homework}:**\n${richToMd(p.homework)}` : ''}`),
     ...(p.content ? [`## ${L.content}`, richToMd(p.content)] : []),
   ].filter(Boolean).join('\n\n');
 }
@@ -214,7 +215,7 @@ export function editorToPlanJson(p: EditorPlan): PlanJson {
   return {
     title: plain(p.header.title), subject: p.header.subject, grade: p.header.grade, lessonType: lessonTypeLabel(p.header.lessonType), durationMinutes: p.header.durationMinutes,
     goal: richToMd(p.header.goal),
-    concepts: richItems(p.concepts),
+    keyConcepts: richItems(p.concepts),
     newConcepts: richItems(p.newConcepts),
     educationalResults: p.results.flatMap(r => richItems(r.content)),
     objectives: richItems(p.objectives),
@@ -230,6 +231,6 @@ export function editorToPlanJson(p: EditorPlan): PlanJson {
 export function editorToCardPlan(p: EditorPlan): Plan | undefined {
   if (!p.source) return undefined;
   return { ...p.source, lesson: { ...p.source.lesson, title: p.header.title, subject: p.header.subject, grade: p.header.grade },
-    keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${richItems(p.concepts).join('; ') || '—'} | ${richItems(p.newConcepts).join('; ') || '—'} |` },
+    keyConcepts: { title: '## Понятия урока', table: `| Ключевые понятия | Новые понятия |\n|---|---|\n| ${richItems(p.concepts).join('; ') || '—'} | ${richItems(p.newConcepts).join('; ') || '—'} |` },
     lessonStages: p.stages.map((s, i) => ({ id: s.id, durationMinutes: s.minutes, content: `### ${i + 1}. ${s.title}\n**Цель этапа:** ${richToMd(s.goal)}\n**Деятельность учителя**\n${richToMd(s.scenario)}\n**Деятельность учащихся**\n${richToMd(s.students ?? '')}\n**Результат этапа:** ${richToMd(s.result ?? '')}\n**Материалы:**\n${richToMd(s.materials ?? '')}` })), homework: { content: richToMd(p.homework) } };
 }

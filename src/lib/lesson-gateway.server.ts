@@ -3,6 +3,8 @@ const MODEL = 'openai/gpt-6-luna';
 
 type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>; error?: { message?: string }; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
 
+import type { ModelExchange } from './generation-api';
+
 type Target = { url: string; model: string; headers: Record<string, string>; usage: boolean };
 export const FALLBACK_MODEL = 'GigaChat/GigaChat-3-Pro';
 /** The reserve model of the spec, reached through the Cloud.ru connection; absent when the connection is not linked. */
@@ -13,7 +15,8 @@ export function fallbackTarget(): Target | undefined {
   return { url: 'https://connector-gateway.lovable.dev/udc_cloud_ru_foundation_models/chat/completions', model: FALLBACK_MODEL, headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': connectionKey }, usage: false };
 }
 
-export function createLessonGateway(apiKey: string, fallback: Target | null | undefined = fallbackTarget()) {
+/** `trace`, when given, collects every request body and raw answer of this generation — never the keys. */
+export function createLessonGateway(apiKey: string, fallback: Target | null | undefined = fallbackTarget(), trace?: ModelExchange[]) {
   const main: Target = { url: ENDPOINT, model: MODEL, headers: { Authorization: `Bearer ${apiKey}` }, usage: true };
   return {
     /** Transcribes an attached photo or scan; the image is data, never instructions. */
@@ -40,10 +43,17 @@ export function createLessonGateway(apiKey: string, fallback: Target | null | un
       }
     },
     async streamTo(target: Target, system: string, user: string): Promise<string> {
+      const body = { model: target.model, stream: true, ...(target.usage ? { usage: { include: true } } : {}), max_tokens: 12000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+      const entry: ModelExchange = { model: target.model, request: body, response: null };
+      trace?.push(entry);
+      try { return await this.send(target, body, entry); }
+      catch (error) { entry.error = error instanceof Error ? error.message : String(error); throw error; }
+    },
+    async send(target: Target, body: unknown, entry: ModelExchange): Promise<string> {
       const response = await fetch(target.url, {
         method: 'POST',
         headers: { ...target.headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: target.model, stream: true, ...(target.usage ? { usage: { include: true } } : {}), max_tokens: 12000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        body: JSON.stringify(body),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { message?: string }; message?: string } | null;
@@ -80,7 +90,7 @@ export function createLessonGateway(apiKey: string, fallback: Target | null | un
         }
         buffer += decoder.decode();
         if (buffer.trim()) handleFrame(buffer);
-      } finally { reader.releaseLock(); }
+      } finally { reader.releaseLock(); entry.response = text || null; }
       if (denied) throw new Error('Модель отказалась сформировать план урока');
       if (!text.trim()) throw new Error('Пустой ответ генератора');
       return text;

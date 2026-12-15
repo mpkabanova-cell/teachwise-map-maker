@@ -6,7 +6,7 @@ const answer = {
   goal: 'Научиться находить среднее арифметическое.',
   objectives: ['1. Вычислять среднее арифметическое', 'Проверять результат'],
   educationalResults: ['Находить среднее арифметическое; объяснять способ'],
-  concepts: ['среднее арифметическое', 'среднее арифметическое', 'сумма'],
+  keyConcepts: ['среднее арифметическое', 'среднее арифметическое', 'сумма'],
   newConcepts: ['среднее арифметическое', 'среднее арифметическое'],
   stages: [{ title: '1. Мотивация', durationMinutes: 45, goal: 'Вызвать интерес.', teacherActivity: '**Деятельность учителя** Предложите задачу: \\(\\frac{3+5}{2}\\).\n\n1. Спросите ответ.', studentActivity: 'Вычисляют и объясняют.', result: 'Получен ответ 4.', materials: [] }],
 };
@@ -16,8 +16,8 @@ it('accepts only the keys of the unified contract', () => {
   expect(parseModelPlan(answer).errors).toEqual([]);
   expect(parseModelPlan({ ...answer, lessonContent: 'x' }).errors[0]).toContain('Лишние поля');
   expect(parseModelPlan({ ...answer, plannedResults: { subject: ['x'] } }).errors[0]).toContain('Лишние поля');
-  const { concepts: _omitted, ...withoutConcepts } = answer;
-  expect(parseModelPlan(withoutConcepts).errors).toContain('Нет обязательного поля concepts');
+  const { keyConcepts: _omitted, ...withoutConcepts } = answer;
+  expect(parseModelPlan(withoutConcepts).errors).toContain('Нет обязательного поля keyConcepts');
   const { newConcepts: _omittedNew, ...withoutNewConcepts } = answer;
   expect(parseModelPlan(withoutNewConcepts).errors).toContain('Нет обязательного поля newConcepts');
   expect(parseModelPlan({ ...answer, newConcepts: [] }).errors).toEqual([]);

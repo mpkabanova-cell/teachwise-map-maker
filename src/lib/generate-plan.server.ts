@@ -6,7 +6,7 @@ import { buildUserMessage, type LessonRequest } from './lesson-request.server';
 import { matchReference } from './reference-matcher';
 import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.server';
 import { LEGACY_LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt-legacy.server';
-import type { PromptVersion } from './generation-api';
+import type { ModelExchange, PromptVersion } from './generation-api';
 import { createLessonGateway } from './lesson-gateway.server';
 import { buildLessonContext, checkAgainstContext, makeDigest } from './lesson-context';
 import { loadDigests, saveDigest } from './lesson-digests.server';
@@ -28,10 +28,10 @@ export type CatalogChanges = { lessonType?: string | undefined; basePlan?: PlanJ
 type Regeneration = { request: string | null; current: PlanJson };
 
 /** One exchange under the current contract: the model returns section 9, the service adds the constants and validates. */
-async function generateByContract(system: string, input: LessonRequest, meta: PlanMeta, validate: (plan: Plan) => string[], regeneration?: Regeneration): Promise<Plan> {
+async function generateByContract(system: string, input: LessonRequest, meta: PlanMeta, validate: (plan: Plan) => string[], regeneration?: Regeneration, trace?: ModelExchange[]): Promise<Plan> {
   const apiKey = process.env['PENROUTER_API_KEY'];
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
-  const gateway = createLessonGateway(apiKey);
+  const gateway = createLessonGateway(apiKey, undefined, trace);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await gateway.stream(system, buildUserMessage(input, correction, regeneration));
@@ -49,7 +49,7 @@ async function generateByContract(system: string, input: LessonRequest, meta: Pl
   throw new Error('Не удалось проверить готовый план');
 }
 
-async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], duration: number, notes: string | undefined, changes: CatalogChanges = {}): Promise<Plan> {
+async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], duration: number, notes: string | undefined, changes: CatalogChanges = {}, trace?: ModelExchange[]): Promise<Plan> {
   const { subject, grade } = lesson;
   // The reference type stays unless the teacher chose a different one of the seven types.
   const typeChanged = knownType(changes.lessonType) && lessonTypeLabel(changes.lessonType) !== lessonTypeLabel(lesson.lessonType);
@@ -78,12 +78,12 @@ async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], dura
   const meta: PlanMeta = { number: lesson.lessonNumber, title: lesson.lessonTopic, subject, grade, section: lesson.unitTopic, lessonType: type, durationMinutes: duration, quarter: lesson.quarter, week: lesson.week };
   const special = !typeChanged && lesson.lessonNumber === 39 && subject === 'Математика' && grade === '6 класс';
   const plan = await generateByContract(buildSystemPrompt(duration) + (special ? '\n\n' + SCENARIO_RULES : ''), input, meta,
-    candidate => [...validateLessonPlan(candidate, effective, false, duration), ...checkAgainstContext(candidate, lesson, digests), ...(special ? validateScenario(candidate) : [])], regeneration);
+    candidate => [...validateLessonPlan(candidate, effective, false, duration), ...checkAgainstContext(candidate, lesson, digests), ...(special ? validateScenario(candidate) : [])], regeneration, trace);
   await saveDigest(makeDigest(plan, lesson.lessonNumber), subject, grade);
   return plan;
 }
 
-async function generateFreeByContract(input: FreeLessonInput): Promise<Plan> {
+async function generateFreeByContract(input: FreeLessonInput, trace?: ModelExchange[]): Promise<Plan> {
   const duration = input.durationMinutes ?? DEFAULT_DURATION;
   // The contract needs one of the seven types; a teacher's own topic defaults to «Изучение нового».
   const type = knownType(input.lessonType) ? input.lessonType : FREE_DEFAULT_TYPE;
@@ -102,14 +102,14 @@ async function generateFreeByContract(input: FreeLessonInput): Promise<Plan> {
   };
   const meta: PlanMeta = { number: 0, title: input.topic, subject: input.subject, grade: input.grade, section: '', lessonType: type, durationMinutes: duration, quarter: 0, week: 0 };
   const pseudo = { lessonNumber: 0, lessonTopic: input.topic, lessonType: type, goal: input.goal ?? '', keyConcepts: [], newConcepts: [], quarter: 0, week: 0, subject: input.subject, grade: input.grade } as unknown as Lesson;
-  return generateByContract(buildSystemPrompt(duration), request, meta, candidate => validateLessonPlan(candidate, pseudo, true, duration), regeneration);
+  return generateByContract(buildSystemPrompt(duration), request, meta, candidate => validateLessonPlan(candidate, pseudo, true, duration), regeneration, trace);
 }
 
-export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string, promptVersion: PromptVersion = 'v0712', changes: CatalogChanges = {}): Promise<Plan> {
+export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string, promptVersion: PromptVersion = 'v0712', changes: CatalogChanges = {}, trace?: ModelExchange[]): Promise<Plan> {
   const lessons = getLessons(subject, grade);
   const lesson = lessons.find(l => l.lessonNumber === lessonNumber);
   if (!lesson) throw new Error('Урок не найден');
-  if (promptVersion !== 'old') return generateCatalogByContract(lesson, lessons, duration, notes, changes);
+  if (promptVersion !== 'old') return generateCatalogByContract(lesson, lessons, duration, notes, changes, trace);
   const index = lessons.indexOf(lesson);
   const seriesNumbers = lessons.filter(l => l.unitTopic === lesson.unitTopic && l.lessonNumber < lesson.lessonNumber).map(l => l.lessonNumber);
   const digests = await loadDigests(seriesNumbers, subject, grade);
@@ -118,7 +118,7 @@ export async function generatePlan(lessonNumber: number, subject = 'Матема
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
   const stageSpec = stageSpecFor(lesson.lessonType, duration, promptVersion);
   if (!stageSpec || stageSpec.minutes.reduce((sum, minutes) => sum + minutes, 0) !== duration) throw new Error('Ошибка настройки времени урока');
-  const gateway = createLessonGateway(apiKey);
+  const gateway = createLessonGateway(apiKey, undefined, trace);
   let correction = '';
   for (let attempt=0; attempt<2; attempt++) {
     const system = buildSystemPrompt(duration, promptVersion);
@@ -147,8 +147,8 @@ export type FreeLessonInput = { subject: string; grade: string; topic: string; b
 export const FREE_LESSON_TYPES = ['Изучение и освоение нового', 'Закрепление и применение', 'Систематизация и обобщение', 'Контроль и оценивание результатов'];
 
 /** Free mode: no reference row exists, so the topic and optional parameters come from the teacher. */
-export async function generateFreePlan(input: FreeLessonInput): Promise<Plan> {
-  if ((input.promptVersion ?? 'v0712') !== 'old') return generateFreeByContract(input);
+export async function generateFreePlan(input: FreeLessonInput, trace?: ModelExchange[]): Promise<Plan> {
+  if ((input.promptVersion ?? 'v0712') !== 'old') return generateFreeByContract(input, trace);
   const apiKey = process.env['PENROUTER_API_KEY'];
   if (!apiKey) throw new Error('Сервис генерации временно недоступен');
   const duration = input.durationMinutes ?? DEFAULT_DURATION;
@@ -159,7 +159,7 @@ export async function generateFreePlan(input: FreeLessonInput): Promise<Plan> {
     ? stageSpecFor(chosenType, duration, promptVersion)
     : Object.fromEntries(FREE_LESSON_TYPES.map(t => [t, stageSpecFor(t, duration, promptVersion)]));
   const context = { source_mode: 'free', currentDate: new Date().toISOString().slice(0,10), subject: input.subject, grade: input.grade, lesson_topic: input.topic, lesson_type: chosenType ?? null, lesson_goal: input.goal || null, additional_context: input.notes || null, durationMinutes: duration };
-  const gateway = createLessonGateway(apiKey);
+  const gateway = createLessonGateway(apiKey, undefined, trace);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await gateway.stream(buildSystemPrompt(duration, promptVersion), JSON.stringify({ ...context, requiredStages, correction }));

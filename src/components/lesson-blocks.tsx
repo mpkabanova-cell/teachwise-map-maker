@@ -59,8 +59,8 @@ export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPl
     </div>
     {open && <div className="ds-block-body">
       {withGoal && <div className="ds-section"><h3 className="ds-h5">Цель урока</h3><Field edit={edit} label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
-      <div className="ds-section"><h3 className="ds-h5">Основные понятия</h3><Field edit={edit} label="Основные понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} className="ds-chips" /></div>
-      {(edit || plainText(plan.newConcepts)) && <div className="ds-section"><h3 className="ds-h5">Новые понятия</h3><Field edit={edit} label="Новые понятия" html={plan.newConcepts} onChange={v => set(p => ({ ...p, newConcepts: v }))} className="ds-chips" /></div>}
+      <div className="ds-section"><h3 className="ds-h5">Ключевые понятия</h3><Field edit={edit} label="Ключевые понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} className="ds-chips" /></div>
+      {plainText(plan.newConcepts) && <div className="ds-section"><h3 className="ds-h5">Новые понятия</h3><Field edit={edit} label="Новые понятия" html={plan.newConcepts} onChange={v => set(p => ({ ...p, newConcepts: v }))} className="ds-chips" /></div>}
       <div className="ds-section"><h3 className="ds-h5">Планируемые результаты</h3>
         {plan.results.map(r => <div key={r.id} className="ds-group">{plan.results.length > 1 && <h4 className="ds-group-label">{r.label}</h4>}<Field edit={edit} label={plan.results.length > 1 ? `${r.label} результаты` : 'Планируемые результаты'} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
       </div>
@@ -80,7 +80,9 @@ export function StagesList({ plan, update }: { plan: EditorPlan; update?: Update
   const extra = (s: EditorStage, i: number) => (['students', 'result', 'materials'] as const).map((field, k) => {
     const name = ['Действия учеников', 'Результат этапа', 'Материалы'][k]!;
     const html = s[field] ?? '';
-    if (!edit && !plainText(html)) return null;
+    // Empty materials are not shown at all; the other fields stay editable.
+    if (!plainText(html) && (!edit || field === 'materials')) return null;
+    if (field === 'materials' && plainText(html) === '—') return null;
     return <div key={field} className="ds-group"><h4 className="ds-group-label">{name}</h4>{edit ? <Editable label={`${['Действия учеников этапа', 'Результат этапа', 'Материалы этапа'][k]} ${i + 1}`} value={html} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich ds-text" /> : <RichView html={html} className="ds-text" />}</div>;
   });
   return <ol className="ds-stages" aria-label="Этапы урока">

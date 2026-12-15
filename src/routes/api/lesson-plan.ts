@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 import { generationStreamResponse } from '@/lib/generation-stream.server';
-import type { GenerationInput } from '@/lib/generation-api';
+import type { GenerationInput, ModelExchange } from '@/lib/generation-api';
 import { LESSON_DURATIONS } from '@/lib/lesson-plan';
 import { planJsonSchema } from '@/lib/plan-contract';
 
@@ -39,12 +39,14 @@ export const Route = createFileRoute('/api/lesson-plan')({
       let input: GenerationInput;
       try { input = z.union([referenceInput, freeInput]).parse(await request.json()); }
       catch { return Response.json({ error: 'Проверьте параметры урока' }, { status: 400 }); }
+      // The prototype shows the exact model request and answer; keys never enter the trace.
+      const trace: ModelExchange[] = [];
       return generationStreamResponse(async () => {
         const { generatePlan, generateFreePlan } = await import('@/lib/generate-plan.server');
         return 'lessonNumber' in input
-          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes, input.promptVersion, { lessonType: input.lessonType, basePlan: input.basePlan, attachmentText: input.attachmentText, regenerate: input.regenerate })
-          : generateFreePlan(input);
-      });
+          ? generatePlan(input.lessonNumber, input.subject, input.grade, input.durationMinutes, input.notes, input.promptVersion, { lessonType: input.lessonType, basePlan: input.basePlan, attachmentText: input.attachmentText, regenerate: input.regenerate }, trace)
+          : generateFreePlan(input, trace);
+      }, undefined, trace);
     },
   } },
 });
