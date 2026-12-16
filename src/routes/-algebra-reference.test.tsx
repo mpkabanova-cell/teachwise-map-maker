@@ -28,8 +28,8 @@ describe('Учитель может выбрать урок алгебры дл�
       const dialog = await openDialog();
       await choose(dialog, 'Предмет', 'Алгебра');
       await choose(dialog, 'Параллель', String(grade));
-      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Итоговая контрольная работа «Курс алгебры' } });
-      fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(`Часть 2.*102\\.`) }));
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: '«Повторение' } });
+      fireEvent.click(await within(dialog).findByRole('option', { name: /102\./ }));
       await choose(dialog, 'Модель', 'openai/gpt-6-luna');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
       await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102, durationMinutes: 45, model: 'openai/gpt-6-luna' }, expect.any(Function)));
@@ -40,8 +40,8 @@ describe('Учитель может выбрать урок алгебры дл�
     const dialog = await openDialog();
     await choose(dialog, 'Предмет', 'Алгебра');
     await choose(dialog, 'Параллель', '7');
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Итоговая контрольная работа «Курс алгебры' } });
-    fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp('Часть 2.*102\\.') }));
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: '«Повторение' } });
+    fireEvent.click(await within(dialog).findByRole('option', { name: /102\./ }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Пожелания' }), { target: { value: 'Добавь резервное задание' } });
     await choose(dialog, 'Модель', 'openai/gpt-6-luna');

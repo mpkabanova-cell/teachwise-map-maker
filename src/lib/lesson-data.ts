@@ -1,23 +1,41 @@
-import reference from '@/data/math_6_reference.json';
-import algebra7 from '@/data/algebra_7_reference.json';
-import algebra8 from '@/data/algebra_8_reference.json';
-import algebra9 from '@/data/algebra_9_reference.json';
+import { referenceCatalogs, type ReferenceRow } from '@/data/reference/loaders';
 
-export type Lesson = (typeof reference)[number] & { subject: string; grade: string; sourceLessonType?: string };
-const catalog = (rows: (typeof reference)[number][], subject: string, grade: string): Lesson[] => rows.map(row => ({ ...row, subject, grade }));
-export const lessons = catalog(reference, 'Математика', '6 класс');
-const catalogs: Record<string, Record<string, Lesson[]>> = {
-  'Математика': { '6 класс': lessons },
-  'Алгебра': { '7 класс': catalog(algebra7, 'Алгебра', '7 класс'), '8 класс': catalog(algebra8, 'Алгебра', '8 класс'), '9 класс': catalog(algebra9, 'Алгебра', '9 класс') },
-};
-export function getLessons(subject = 'Математика', grade = '6 класс'): Lesson[] { return catalogs[subject]?.[grade] ?? []; }
+export type Lesson = Omit<ReferenceRow, 'sourceLessonType'> & { subject: string; grade: string; sourceLessonType?: string };
+const catalogKey = (subject: string, grade: string) => `${subject}|${grade}`;
+const catalogIndex = new Map(referenceCatalogs.map(c => [catalogKey(c.subject, c.grade), c]));
+const loaded = new Map<string, Lesson[]>();
+const pending = new Map<string, Promise<Lesson[]>>();
+const EMPTY: Lesson[] = [];
+export function hasReference(subject: string, grade: string) { return catalogIndex.has(catalogKey(subject, grade)); }
+/** Number of lessons in a reference, known without loading it. */
+export function referenceSize(subject: string, grade: string) { return catalogIndex.get(catalogKey(subject, grade))?.count ?? 0; }
+/** References are large, so each subject/grade is fetched only when it is first needed. */
+export function loadLessons(subject: string, grade: string): Promise<Lesson[]> {
+  const key = catalogKey(subject, grade);
+  const entry = catalogIndex.get(key);
+  if (!entry) return Promise.resolve(EMPTY);
+  let promise = pending.get(key);
+  if (!promise) {
+    promise = entry.load().then(rows => { const lessons = rows.map(row => ({ ...row, subject, grade })); loaded.set(key, lessons); return lessons; });
+    promise.catch(() => pending.delete(key));
+    pending.set(key, promise);
+  }
+  return promise;
+}
+/** Synchronous view of an already loaded reference; empty until `loadLessons` resolves. */
+export function getLessons(subject = 'Математика', grade = '6 класс'): Lesson[] { return loaded.get(catalogKey(subject, grade)) ?? EMPTY; }
 export function findLesson(subject: string, grade: string, number: number) { return getLessons(subject, grade).find(l => l.lessonNumber === number); }
 export function lessonPlanId(subject: string, grade: string, number: number) {
   return subject === 'Математика' && grade === '6 класс' ? `lesson-${number}` : `lesson-${subject}-${grade}-${number}`;
 }
-/** The existing digest primary key is numeric; reserve a disjoint range per algebra grade. */
+/** Subjects added after the digest table existed; their keys start above every legacy key. */
+const DIGEST_SUBJECT_CODES: Record<string, number> = { 'Математика': 1, 'Геометрия': 2, 'Вероятность и статистика': 3, 'История': 4, 'Обществознание': 5, 'Русский язык': 6 };
+/** The digest primary key is numeric: legacy keys for mathematics 6 and algebra, a disjoint range per other course. */
 export function digestStorageNumber(subject: string, grade: string, number: number) {
-  return subject === 'Алгебра' ? Number.parseInt(grade, 10) * 1000 + number : number;
+  const gradeNumber = Number.parseInt(grade, 10);
+  if (subject === 'Алгебра') return gradeNumber * 1000 + number;
+  if (subject === 'Математика' && gradeNumber === 6) return number;
+  return (DIGEST_SUBJECT_CODES[subject] ?? 9) * 100000 + gradeNumber * 1000 + number;
 }
 export function lessonDisplayTitle(lesson: Lesson): string {
   if (lesson.subject === 'Математика' && lesson.grade === '6 класс' && lesson.lessonNumber === 39) return 'Сложение смешанных чисел';
@@ -29,7 +47,8 @@ export const subjects = [
   'Алгебра','Алгебра и начала математического анализа','Астрономия','Английский язык','Биология','Вероятность и статистика','География','Геометрия','Духовно-нравственная культура России (ДНК России)','Изобразительное искусство','Искусственный интеллект и информационная безопасность','Информатика','Испанский язык','История','Китайский язык','Литература','Литературное чтение','Литературное чтение на родном языке','Математика','Музыка','Немецкий язык','Основы безопасности и защиты Родины (ОБЗР)','Основы религиозных культур и светской этики (ОРКСЭ)','Обществознание','Окружающий мир','Право','Русский язык','Труд (технология)','Физика','Физическая культура','Французский язык','Экология','Экономика'
 ];
 export const grades = Array.from({length: 11}, (_, i) => `${i + 1} класс`);
-export const referenceAvailability: Record<string, Record<string, boolean>> = Object.fromEntries(Object.entries(catalogs).map(([subject, grades]) => [subject, Object.fromEntries(Object.keys(grades).map(grade => [grade, true]))]));
+export const referenceAvailability: Record<string, Record<string, boolean>> = {};
+for (const c of referenceCatalogs) (referenceAvailability[c.subject] ??= {})[c.grade] = true;
 export const schoolCalendar = {
   schoolYear: '2026/2027', startDate: '2026-09-01', endDate: '2027-05-26', lessonsPerWeek: 5, maximumLessons: 170,
   vacations: [
@@ -56,8 +75,9 @@ export function academicPosition(date: Date, grade = '6 класс', subject = '
   for (let cursor = start; cursor <= Math.min(today, end); cursor += day) {
     if (isSchoolDay(cursor)) taught++;
   }
-  const load = subject === 'Алгебра' ? 3 : schoolCalendar.lessonsPerWeek;
-  const maximum = getLessons(subject, grade).length || schoolCalendar.maximumLessons;
+  const maximum = referenceSize(subject, grade) || schoolCalendar.maximumLessons;
+  // Weekly load follows the course size over the 34 teaching weeks.
+  const load = Math.max(1, Math.round(maximum / 34));
   const expectedLesson = Math.max(1, Math.min(maximum, Math.floor(taught * load / 5)));
   const week = Math.max(1, Math.min(34, Math.ceil(taught / 5)));
   return { week, expectedLesson, isVacation: onVacation(today), isSchoolDay: today >= start && today <= end && isSchoolDay(today) && taught * load / 5 <= maximum };

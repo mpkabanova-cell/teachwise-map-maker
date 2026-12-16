@@ -11,7 +11,7 @@ const regenerate = z.object({ request: z.string().trim().max(2000).optional() })
 const referenceInput = z.object({
   subject: z.string().trim().min(1).max(80),
   grade: z.string().trim().min(1).max(40),
-  lessonNumber: z.number().int().min(1).max(170),
+  lessonNumber: z.number().int().min(1).max(400),
   lessonType: z.string().max(80).optional(),
   basePlan: planJsonSchema.optional(),
   regenerate,

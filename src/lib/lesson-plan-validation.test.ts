@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { lessons, type Lesson } from './lesson-data';
+import { getLessons, type Lesson } from './lesson-data';
+const lessons = getLessons('Математика', '6 класс');
 import { stageSpecFor, validateLessonPlan, type Plan } from './lesson-plan';
 
 function validPlan(lesson: Lesson): Plan {

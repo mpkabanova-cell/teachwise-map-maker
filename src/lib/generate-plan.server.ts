@@ -1,4 +1,4 @@
-import { getLessons, lessonPlanId, type Lesson } from './lesson-data';
+import { loadLessons, lessonPlanId, type Lesson } from './lesson-data';
 import { stagesByType, stageSpecFor, validateLessonPlan, DEFAULT_DURATION, type Plan } from './lesson-plan';
 import { COMBINED_LESSON_TYPE, lessonTypeLabel } from './lesson-types';
 import { modelPlanToPlan, parseModelPlan, parseModelStages, type PlanJson, type PlanMeta } from './plan-contract';
@@ -8,7 +8,7 @@ import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.ser
 import type { ModelExchange } from './generation-api';
 import { DEFAULT_GENERATION_MODEL, type GenerationModel } from './generation-models';
 import { createLessonGateway } from './lesson-gateway.server';
-import { buildLessonContext, checkAgainstContext, makeDigest } from './lesson-context';
+import { buildLessonContext, checkAgainstContext, makeDigest, preloadLessonContext } from './lesson-context';
 import { loadDigests, saveDigest } from './lesson-digests.server';
 import { SCENARIO_RULES, validateScenario } from './scenario-rules.server';
 
@@ -86,7 +86,7 @@ async function generateFreeByContract(input: FreeLessonInput, trace?: ModelExcha
   // The contract needs one of the seven types; a teacher's own topic defaults to «Изучение нового».
   const type = knownType(input.lessonType) ? input.lessonType : FREE_DEFAULT_TYPE;
   // Case 2: a similar reference row, when one exists, is passed as orientation only.
-  const lessons = getLessons(input.subject, input.grade);
+  const lessons = await loadLessons(input.subject, input.grade);
   const similar = lessons.length ? matchReference(input.topic, lessons) : null;
   const wishes = [input.goal?.trim() ? `Цель урока, заданная учителем: ${input.goal.trim()}` : '', input.notes?.trim() ?? ''].filter(Boolean).join('\n') || null;
   const regeneration: Regeneration | undefined = input.regenerate && input.basePlan ? { request: input.regenerate.request?.trim() || null, current: input.basePlan } : undefined;
@@ -104,7 +104,8 @@ async function generateFreeByContract(input: FreeLessonInput, trace?: ModelExcha
 }
 
 export async function generatePlan(lessonNumber: number, subject = 'Математика', grade = '6 класс', duration: number = DEFAULT_DURATION, notes?: string, model: GenerationModel = DEFAULT_GENERATION_MODEL, changes: CatalogChanges = {}, trace?: ModelExchange[]): Promise<Plan> {
-  const lessons = getLessons(subject, grade);
+  const lessons = await loadLessons(subject, grade);
+  await preloadLessonContext(subject, grade);
   const lesson = lessons.find(l => l.lessonNumber === lessonNumber);
   if (!lesson) throw new Error('Урок не найден');
   return generateCatalogByContract(lesson, lessons, duration, notes, model, changes, trace);

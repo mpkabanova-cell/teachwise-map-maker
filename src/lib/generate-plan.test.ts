@@ -11,7 +11,7 @@ const { stream, gateway } = vi.hoisted(() => {
 });
 vi.mock('./lesson-gateway.server', () => ({ createLessonGateway: gateway }));
 vi.mock('./lesson-digests.server', () => ({ loadDigests: async () => [], saveDigest: async () => {} }));
-vi.mock('./lesson-context', () => ({ buildLessonContext: () => ({}), checkAgainstContext: () => [], makeDigest: () => ({}) }));
+vi.mock('./lesson-context', () => ({ buildLessonContext: () => ({}), checkAgainstContext: () => [], makeDigest: () => ({}), preloadLessonContext: async () => undefined }));
 afterEach(() => { vi.unstubAllEnvs(); stream.mockReset(); gateway.mockClear(); });
 
 function lessonFixture(number = 1): Lesson {

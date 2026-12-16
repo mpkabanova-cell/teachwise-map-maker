@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react';
+import { useLessons } from '@/hooks/use-lessons';
 import { DsDropdown } from '@/components/ds-controls';
-import { getLessons, lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
+import { lessonDisplayTitle, type Lesson } from '@/lib/lesson-data';
 import { className as classLabel, myGrades, mySubjects, type MyLesson, type MyLessonsStore } from '@/lib/my-lessons';
 
 type Props = {
@@ -18,7 +19,7 @@ type Row = { kind: 'ref'; lesson: Lesson; id: string } | { kind: 'mine'; lesson:
 export function LessonSidebar({ store, subject, grade, onSubject, onGrade, selectedId, isPrepared, planIdOf, onPickReference, onPickMine, onCreate }: Props) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const reference = useMemo(() => subject && grade ? getLessons(subject, grade) : [], [subject, grade]);
+  const reference = useLessons(subject, grade);
   const mine = store.lessons.filter(l => l.subject === subject && l.grade === grade);
   const custom = mine.filter(l => l.lessonNumber === undefined);
   const units = useMemo(() => {

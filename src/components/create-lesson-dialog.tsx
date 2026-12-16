@@ -1,8 +1,9 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT, extractAttachmentText } from '@/lib/attachment-text';
+import { useLessons } from '@/hooks/use-lessons';
 import { DsDropdown, useDismiss } from '@/components/ds-controls';
-import { getLessons, grades, lessonDisplayTitle, subjects, type Lesson } from '@/lib/lesson-data';
+import { grades, lessonDisplayTitle, subjects, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, LESSON_DURATIONS } from '@/lib/lesson-plan';
 import { GENERATION_MODEL_OPTIONS, type GenerationModel } from '@/lib/generation-models';
 import { LESSON_TYPE_OPTIONS, lessonTypeKey, lessonTypeLabel } from '@/lib/lesson-types';
@@ -42,7 +43,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const removeFile = () => { fileRun.current++; setFile(undefined); if (fileInput.current) fileInput.current.value = ''; };
   const [suggest, setSuggest] = useState(false);
   const suggestRef = useDismiss(suggest, () => setSuggest(false));
-  const reference = useMemo(() => subject && grade ? getLessons(subject, grade) : [], [subject, grade]);
+  const reference = useLessons(subject, grade);
   const q = topic.trim().toLocaleLowerCase('ru');
   const matches = useMemo(() => (q ? reference.filter(l => lessonDisplayTitle(l).toLocaleLowerCase('ru').includes(q)) : reference).slice(0, 60), [reference, q]);
   const custom = !lesson && topic.trim().length > 0;

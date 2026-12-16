@@ -1,4 +1,4 @@
-import { getLessons, type Lesson } from './lesson-data';
+import { getLessons, hasReference, loadLessons, type Lesson } from './lesson-data';
 import type { Plan } from './lesson-plan';
 
 export type PlanDigest = { lessonNumber: number; tasks: string[]; signatures: string[] };
@@ -14,12 +14,31 @@ const conceptGates: { pattern: RegExp; from: number; label: string }[] = [
   { pattern: /модул\S* числа/i, from: 101, label: 'модуль числа' },
 ];
 
-function gatesFor(lesson: Lesson) {
-  if (lesson.subject === 'Математика' && lesson.grade === '6 класс') return conceptGates.filter(g => lesson.lessonNumber < g.from);
+type Gate = { label: string; pattern: RegExp };
+const isMath6 = (lesson: Lesson) => lesson.subject === 'Математика' && lesson.grade === '6 класс';
+/** Courses whose concepts count as already known when a lesson of the given course is planned. */
+function priorCourses(subject: string, grade: string): [string, string][] {
+  const g = Number.parseInt(grade, 10);
+  const all: [string, string][] = subject === 'Алгебра'
+    ? [['Математика', '6 класс'], ...Array.from({ length: Math.max(0, g - 7) }, (_, i): [string, string] => ['Алгебра', `${i + 7} класс`])]
+    : [[subject, `${g - 1} класс`]];
+  return all.filter(([s, c]) => hasReference(s, c));
+}
+/** Loads the course and the earlier courses the context checks read synchronously. */
+export async function preloadLessonContext(subject: string, grade: string) {
+  await Promise.all([loadLessons(subject, grade), ...(subject === 'Математика' && grade === '6 класс' ? [] : priorCourses(subject, grade).map(([s, c]) => loadLessons(s, c)))]);
+}
+/** Algebra 7–9 and mathematics 6 reject a plan with a later concept; other courses only warn the model. */
+const strictGates = (lesson: Lesson) => isMath6(lesson) || (lesson.subject === 'Алгебра' && Number.parseInt(lesson.grade, 10) <= 9);
+
+function gatesFor(lesson: Lesson): Gate[] {
+  if (isMath6(lesson)) return conceptGates.filter(g => lesson.lessonNumber < g.from);
   const course = getLessons(lesson.subject, lesson.grade);
-  const prior = [...getLessons('Математика', '6 класс'), ...[7, 8].filter(g => g < Number.parseInt(lesson.grade, 10)).flatMap(g => getLessons('Алгебра', `${g} класс`))];
+  const prior = priorCourses(lesson.subject, lesson.grade).flatMap(([s, c]) => getLessons(s, c));
   const known = new Set([...prior, ...course.filter(l => l.lessonNumber <= lesson.lessonNumber)].flatMap(l => [...l.keyConcepts, ...l.newConcepts]).map(c => c.toLocaleLowerCase('ru')));
-  return [...new Set(course.filter(l => l.lessonNumber > lesson.lessonNumber).flatMap(l => l.newConcepts))].filter(c => !known.has(c.toLocaleLowerCase('ru'))).map(label => ({ label, pattern: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }));
+  const strict = strictGates(lesson);
+  // Single everyday words («слева», «охота») would forbid ordinary speech, so soft lists keep only compound terms.
+  return [...new Set(course.filter(l => l.lessonNumber > lesson.lessonNumber).flatMap(l => l.newConcepts))].filter(c => !known.has(c.toLocaleLowerCase('ru')) && (strict || /\s/.test(c))).map(label => ({ label, pattern: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }));
 }
 
 export function buildLessonContext(lesson: Lesson, digests: PlanDigest[]) {
@@ -61,7 +80,7 @@ export function makeDigest(plan: Plan, lessonNumber: number): PlanDigest {
 export function checkAgainstContext(plan: Plan, lesson: Lesson, digests: PlanDigest[]): string[] {
   const errors: string[] = [];
   const all = JSON.stringify(plan);
-  for (const g of gatesFor(lesson)) if (g.pattern.test(all)) errors.push(`Используется ещё не изученное понятие: ${g.label}`);
+  if (strictGates(lesson)) for (const g of gatesFor(lesson)) if (g.pattern.test(all)) errors.push(`Используется ещё не изученное понятие: ${g.label}`);
   const body = [plan.lessonContent?.content ?? '', ...(plan.lessonStages ?? []).map(s => s.content)].join('\n');
   if (/^ {2,}(?:\d+\.\s|\*\*)/m.test(body)) errors.push('Нумерованные списки и подзаголовки вариантов не должны иметь отступа (вложенные списки ломаются)');
   const tableRows = (plan.plannedResults?.table ?? '').split('\n').filter(l => /^\s*\|/.test(l));

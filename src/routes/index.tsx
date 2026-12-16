@@ -13,6 +13,7 @@ import { FormatToolbar } from '@/components/rich-editor';
 import { techCardWordFile } from '@/components/tech-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Toaster } from '@/components/ui/sonner';
+import { useLessons } from '@/hooks/use-lessons';
 import { requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
 import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, stagesByType } from '@/lib/lesson-plan';
@@ -78,6 +79,8 @@ function Index() {
   const [draftTick, setDraftTick] = useState(0);
   const autosave = useMemo(() => createAutosave(s => { if (s === 'error') toast.error('Не удалось сохранить изменения. Правки на странице не потеряны.'); if (s === 'saved') setDraftTick(t => t + 1); }), []);
   const activeId = useRef<string | undefined>(undefined);
+  // Keeps the open class's thematic plan loaded for titles, retries and adaptation.
+  useLessons(cur.subject, cur.grade);
 
   const commitStore = useCallback((fn: (s: MyLessonsStore) => MyLessonsStore) => setStore(s => { const next = fn(s); saveMyLessons(next); return next; }), []);
   const setPlan = (next: EditorPlan | undefined) => { planRef.current = next; setPlanState(next); };

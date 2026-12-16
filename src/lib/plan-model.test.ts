@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { planToEditor, totalMinutes, validateDraft } from './plan-model';
 import { parseLatex } from './latex-omml';
-import { lessons, lessonDisplayTitle } from './lesson-data';
+import { getLessons, lessonDisplayTitle } from './lesson-data';
+const lessons = getLessons('Математика', '6 класс');
 import { validateScenario } from './scenario-rules.server';
 import type { Plan } from './lesson-plan';
 
