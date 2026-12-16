@@ -5,7 +5,7 @@
 
 - Generate each subject/grade reference JSON (src/data/reference) with scripts/build-references.py from the uploaded spreadsheets, keeping source lesson types; never hand-edit.
 - Load references on demand (loadLessons/useLessons; getLessons reads loaded ones only), never all statically; they total several MB.
-- Reject later concepts only for mathematics 6 and algebra 7–9; other courses get compound future concepts as guidance, since everyday words would fail valid plans.
+- Apply identical generation and validation rules to every reference: no per-course or per-lesson prompts, gates or titles; future compound concepts go to the model as guidance only (owner's decision 16.12).
 - Resolve lessons, context, validation, display titles and draft IDs by subject, grade and lesson number; this prevents same-number lessons from different courses colliding while retaining legacy sixth-grade draft IDs.
 - Digest keys: legacy for mathematics 6 (number) and algebra (grade × 1000 + number), else subject code × 100000 + grade × 1000 + number; course histories stay isolated.
 - Build the prompt and AI request in server-only modules and never send keys to the browser; the prototype shows request bodies and raw answers (trace) at the owner's request.

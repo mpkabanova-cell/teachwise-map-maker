@@ -38,7 +38,6 @@ export function digestStorageNumber(subject: string, grade: string, number: numb
   return (DIGEST_SUBJECT_CODES[subject] ?? 9) * 100000 + gradeNumber * 1000 + number;
 }
 export function lessonDisplayTitle(lesson: Lesson): string {
-  if (lesson.subject === 'Математика' && lesson.grade === '6 класс' && lesson.lessonNumber === 39) return 'Сложение смешанных чисел';
   return lesson.lessonType === 'урок контроля' && !/[«"]/.test(lesson.lessonTopic)
     ? `${lesson.lessonTopic} «${lesson.unitTopic}»`
     : lesson.lessonTopic;

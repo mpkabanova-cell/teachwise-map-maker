@@ -10,7 +10,6 @@ import { DEFAULT_GENERATION_MODEL, type GenerationModel } from './generation-mod
 import { createLessonGateway } from './lesson-gateway.server';
 import { buildLessonContext, checkAgainstContext, makeDigest, preloadLessonContext } from './lesson-context';
 import { loadDigests, saveDigest } from './lesson-digests.server';
-import { SCENARIO_RULES, validateScenario } from './scenario-rules.server';
 
 export function buildSystemPrompt(duration: number = DEFAULT_DURATION) {
   return LESSON_PLAN_SYSTEM_PROMPT + '\n\n' + METHODICAL_RULES + '\nТехнический контракт сервиса: этот урок длится ровно ' + duration + ' минут; сумма stages[i].durationMinutes обязана быть ' + duration + '. Данные запроса приходят в сообщении пользователя по шаблону сервиса; значение «не передано» означает, что параметра нет. Если в служебных параметрах передан requiredStages, используй точные названия, порядок и минуты его этапов. Каждую формулу полностью заключай в \\( ... \\) (внутри строки) или \\[ ... \\] (отдельной формулой). Если переданы «Замечания проверки», исправь перечисленные в них ошибки и верни ответ целиком. Верни один законченный JSON-объект по разделу 9 без оболочек и внешнего текста; только при запросе на перегенерацию хода урока верни объект с единственным полем stages.';
@@ -74,9 +73,8 @@ async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], dura
     service: { requiredStages: stageSpec ?? null, additionalContext: { currentDate: new Date().toISOString().slice(0, 10), seriesPosition: course.seriesPosition ?? null, forbiddenConcepts: course.forbiddenConcepts ?? [], sectionLessons: course.sectionLessons ?? null, previousSeriesTasks: course.previousSeriesTasks ?? [] } },
   };
   const meta: PlanMeta = { number: lesson.lessonNumber, title: lesson.lessonTopic, subject, grade, section: lesson.unitTopic, lessonType: type, durationMinutes: duration, quarter: lesson.quarter, week: lesson.week };
-  const special = !typeChanged && lesson.lessonNumber === 39 && subject === 'Математика' && grade === '6 класс';
-  const plan = await generateByContract(buildSystemPrompt(duration) + (special ? '\n\n' + SCENARIO_RULES : ''), input, meta,
-    candidate => [...validateLessonPlan(candidate, effective, false, duration), ...checkAgainstContext(candidate, lesson, digests), ...(special ? validateScenario(candidate) : [])], model, regeneration, trace);
+  const plan = await generateByContract(buildSystemPrompt(duration), input, meta,
+    candidate => [...validateLessonPlan(candidate, effective, false, duration), ...checkAgainstContext(candidate, lesson, digests)], model, regeneration, trace);
   await saveDigest(makeDigest(plan, lesson.lessonNumber), subject, grade);
   return plan;
 }

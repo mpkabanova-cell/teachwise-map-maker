@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planToEditor, totalMinutes, validateDraft } from './plan-model';
 import { parseLatex } from './latex-omml';
-import { getLessons, lessonDisplayTitle } from './lesson-data';
-const lessons = getLessons('Математика', '6 класс');
-import { validateScenario } from './scenario-rules.server';
 import type { Plan } from './lesson-plan';
 
 const legacy: Plan = {
@@ -41,25 +38,5 @@ describe('план в редакторе', () => {
   });
   it('смешанное число становится целой частью и вертикальной дробью', () => {
     expect(parseLatex('2\\frac{1}{3}')).toEqual([{ t: 'run', v: '2' }, { t: 'frac', n: [{ t: 'run', v: '1' }], d: [{ t: 'run', v: '3' }] }]);
-  });
-  it('урок 39 имеет отображаемую тему без изменения справочника', () => {
-    const lesson = lessons.find(l => l.lessonNumber === 39);
-    if (!lesson) throw new Error('Нет урока 39');
-    expect(lessonDisplayTitle(lesson)).toBe('Сложение смешанных чисел');
-    expect(lesson.lessonTopic).toBe('Деление с остатком. Сложение смешанных чисел');
-  });
-  it('урок 39 требует пары с взаимопроверкой и подсказками', () => {
-    const p = { ...legacy, lesson: { ...legacy.lesson, number: 39 }, lessonStages: Array.from({ length: 4 }, () => ({ id: '', durationMinutes: 1, content: '' })) };
-    expect(validateScenario(p)).toContain('Урок 39: нужны пары, взаимопроверка и подсказки');
-    const stage = p.lessonStages[2];
-    if (stage) stage.content = 'Работа в парах. Взаимопроверка. Подсказки при ошибках.';
-    expect(validateScenario(p)).not.toContain('Урок 39: нужны пары, взаимопроверка и подсказки');
-  });
-  it('урок 39 отклоняет основной вариант без выделения целой части', () => {
-    const p = { ...legacy, lesson: { ...legacy.lesson, number: 39 }, lessonStages: Array.from({ length: 4 }, () => ({ id: '', durationMinutes: 1, content: '' })) };
-    expect(validateScenario(p)).toContain('Урок 39: каждый основной вариант должен включать выделение целой части');
-    const stage = p.lessonStages[2];
-    if (stage) stage.content = '\\(3\\frac{5}{6}+1\\frac{5}{6}\\) и \\(7\\frac{2}{5}+3\\frac{4}{5}\\)';
-    expect(validateScenario(p)).not.toContain('Урок 39: каждый основной вариант должен включать выделение целой части');
   });
 });
