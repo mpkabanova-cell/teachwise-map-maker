@@ -1,8 +1,6 @@
 import { lessonDisplayTitle, findLesson, type Lesson } from './lesson-data';
 import katex from 'katex';
-import { legacyStagesByType } from './legacy-stage-schemas';
 import { COMBINED_LESSON_TYPE } from './lesson-types';
-import type { PromptVersion } from './prompt-versions';
 
 export type Stage = { id: string; durationMinutes: number; content: string };
 export type Plan = {
@@ -53,20 +51,19 @@ export function scaleStageMinutes(minutes: number[], total: number): number[] {
   for (let k = 0; diff < 0; k = (k + 1) % order.length) { const i = order[order.length - 1 - k]!.i; if (out[i]! > 1) { out[i]! -= 1; diff++; } }
   return out;
 }
-export function stageSpecFor(type: string, total = DEFAULT_DURATION, version: PromptVersion = 'v0712'): StageSchema | undefined {
-  const spec = (version === 'old' ? legacyStagesByType : stagesByType)[type];
+export function stageSpecFor(type: string, total = DEFAULT_DURATION): StageSchema | undefined {
+  const spec = stagesByType[type];
   return spec && { names: [...spec.names], minutes: scaleStageMinutes(spec.minutes, total) };
 }
-export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION, version: PromptVersion = 'v0712'): string[] {
+export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION): string[] {
   const errors: string[] = [];
   if (!p || !p.lesson) return ['Нет структуры плана'];
   if (p.lesson.number !== lesson.lessonNumber || p.lesson.title !== lesson.lessonTopic) errors.push('Номер или тема не совпадает со справочником');
   if (p.lesson.lessonType !== lesson.lessonType) errors.push('Тип урока не совпадает со справочником');
   if (p.lesson.durationMinutes !== duration) errors.push(`Длительность урока должна быть ${duration} минут`);
   // A combined lesson has no fixed stage list: the model composes it from two or more types.
-  const current = version !== 'old';
-  const combined = version !== 'old' && lesson.lessonType === COMBINED_LESSON_TYPE;
-  const schema = combined ? undefined : stageSpecFor(lesson.lessonType, duration, version);
+  const combined = lesson.lessonType === COMBINED_LESSON_TYPE;
+  const schema = combined ? undefined : stageSpecFor(lesson.lessonType, duration);
   const stageCountOk = combined
     ? Array.isArray(p.lessonStages) && p.lessonStages.length >= COMBINED_STAGE_RANGE.min && p.lessonStages.length <= COMBINED_STAGE_RANGE.max
     : Boolean(schema) && Array.isArray(p.lessonStages) && p.lessonStages.length === schema!.names.length;
@@ -79,33 +76,30 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
         if (!new RegExp(`### ${i + 1}\\. \\S`).test(content)) errors.push(`Неверное название этапа ${i + 1}`);
         if (!minutesValid) errors.push(`Неверная длительность этапа ${i + 1}`);
       } else {
-        if (![schema!.names[i]!, ...(current ? STAGE_TITLE_ALTERNATIVES[schema!.names[i]!] ?? [] : [])].some(name => content.includes(`### ${i + 1}. ${name}`))) errors.push(`Неверное название этапа ${i + 1}`);
+        if (![schema!.names[i]!, ...STAGE_TITLE_ALTERNATIVES[schema!.names[i]!] ?? []].some(name => content.includes(`### ${i + 1}. ${name}`))) errors.push(`Неверное название этапа ${i + 1}`);
         if (!minutesValid || stage.durationMinutes !== schema!.minutes[i]) errors.push(`Неверная длительность этапа ${i + 1}`);
       }
       if (!/^\*\*Цель этапа:\*\*\s*\S/m.test(content)) errors.push(`Нет цели этапа ${i + 1}`);
       if (!/^\*\*Деятельность учителя\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учителя в этапе ${i + 1}`);
       if (!/^\*\*Деятельность учащихся\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учащихся в этапе ${i + 1}`);
       if (!/^\*\*Результат этапа:\*\*\s*\S/m.test(content)) errors.push(`Нет проверяемого результата этапа ${i + 1}`);
-      if (version !== 'old' && !/^\*\*Материалы:\*\*\s*\n?\s*\S/m.test(content)) errors.push(`Нет материалов этапа ${i + 1}`);
-      const order = ['**Цель этапа:**', '**Деятельность учителя**', '**Деятельность учащихся**', '**Результат этапа:**', ...(version === 'old' ? [] : ['**Материалы:**'])].map(label => content.indexOf(label));
+      if (!/^\*\*Материалы:\*\*\s*\n?\s*\S/m.test(content)) errors.push(`Нет материалов этапа ${i + 1}`);
+      const order = ['**Цель этапа:**', '**Деятельность учителя**', '**Деятельность учащихся**', '**Результат этапа:**', '**Материалы:**'].map(label => content.indexOf(label));
       if (order.some((position, index) => position < 0 || (index > 0 && position <= order[index - 1]!))) errors.push(`Нарушен порядок полей этапа ${i + 1}`);
     });
     if (p.lessonStages.reduce((sum, stage) => sum + stage.durationMinutes, 0) !== duration) errors.push(`Сумма времени этапов должна быть ровно ${duration} минут`);
   }
-  // The current methodology lets the model adapt the reference goal to the chosen duration and wishes.
-  if (current ? !p.goal?.content?.trim() : !p.goal?.content?.includes(lesson.goal)) errors.push(current ? 'Нет цели урока' : 'Цель не совпадает со справочником');
+  // The methodology lets the model adapt the reference goal to the chosen duration and wishes.
+  if (!p.goal?.content?.trim()) errors.push('Нет цели урока');
   if (p.lesson.subject !== lesson.subject || p.lesson.grade !== lesson.grade || Number(p.lesson.quarter) !== lesson.quarter || Number(p.lesson.week) !== lesson.week) errors.push('Метаданные урока не совпадают со справочником');
   if (p.lessonContent?.content !== 'Содержание распределено по этапам урока.') errors.push('Содержание урока должно быть распределено по этапам без повторов');
   if (p.homework?.content !== '') errors.push('Домашнее задание должно находиться в заключительном этапе');
-  if (!p.objectives?.content || !p.plannedResults?.table || !p.keyConcepts?.table || (!current && !p.prerequisites?.content)) errors.push('Не хватает обязательных разделов');
-  // The current contract returns one concepts array, so the reference split is not enforced.
-  if (!current && p.keyConcepts?.table && (!p.keyConcepts.table.includes('Основные понятия') || !p.keyConcepts.table.includes('Новые понятия') || lesson.keyConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))) || lesson.newConcepts.some(c => !p.keyConcepts.table.toLocaleLowerCase('ru').includes(c.toLocaleLowerCase('ru'))))) errors.push('Понятия не соответствуют справочнику');
+  if (!p.objectives?.content || !p.plannedResults?.table || !p.keyConcepts?.table) errors.push('Не хватает обязательных разделов');
   if (p.plannedResults?.table && !p.plannedResults.table.includes('Предметные')) errors.push('Нет предметных результатов');
   const all = JSON.stringify(p);
   if (/<\/?[a-z][^>]*>/i.test(all)) errors.push('HTML запрещён');
   if (/\b\d+\/\d+\b/.test(all)) errors.push('Дроби нужно записывать через LaTeX');
   if ('reflection' in p) errors.push('Отдельная рефлексия запрещена');
-  if (!current && !free && lesson.newConcepts.length === 0 && p.keyConcepts?.table && !p.keyConcepts.table.includes('—')) errors.push('Новые понятия должны быть пустыми');
   const markdown = planToMarkdown(p);
   const mathParts = [...markdown.matchAll(/\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$|(?<!\$)\$([^$\n]+)\$(?!\$)/g)];
   let outsideMath = markdown;

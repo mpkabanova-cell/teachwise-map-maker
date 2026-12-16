@@ -4,10 +4,10 @@ import { ATTACHMENT_ACCEPT, extractAttachmentText } from '@/lib/attachment-text'
 import { DsDropdown, useDismiss } from '@/components/ds-controls';
 import { getLessons, grades, lessonDisplayTitle, subjects, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, LESSON_DURATIONS } from '@/lib/lesson-plan';
-import { PROMPT_VERSIONS, type PromptVersion } from '@/lib/prompt-versions';
+import { GENERATION_MODEL_OPTIONS, type GenerationModel } from '@/lib/generation-models';
 import { LESSON_TYPE_OPTIONS, lessonTypeKey, lessonTypeLabel } from '@/lib/lesson-types';
 
-export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; notes?: string | undefined; attachmentText?: string | undefined; promptVersion: PromptVersion; afterLessonNumber?: number | undefined };
+export type CreateLessonRequest = { subject: string; grade: string; topic: string; lesson?: Lesson | undefined; lessonType?: string | undefined; durationMinutes: number; model: GenerationModel; notes?: string | undefined; attachmentText?: string | undefined; afterLessonNumber?: number | undefined };
 export type CreateLessonInitial = { subject?: string | undefined; grade?: string | undefined; lesson?: Lesson | undefined };
 
 const gradeOptions = grades.map(g => ({ value: g, label: String(Number.parseInt(g, 10)) }));
@@ -17,7 +17,7 @@ const typeOptions = LESSON_TYPE_OPTIONS.map(o => ({ value: o.label, label: o.lab
 const FREE_DEFAULT_TYPE = 'Изучение нового';
 const durationOptions = LESSON_DURATIONS.map(d => ({ value: String(d), label: `${d} минут` }));
 
-/** «Создание урока»: subject, parallel and topic are required; type, duration, wishes and materials are optional. */
+/** «Создание урока»: subject, parallel, topic and model are required; type, duration, wishes and materials are optional. */
 export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: CreateLessonInitial; onCancel: () => void; onCreate: (r: CreateLessonRequest) => void }) {
   const [subject, setSubject] = useState(initial.subject);
   const [grade, setGrade] = useState(initial.grade);
@@ -27,7 +27,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const [more, setMore] = useState(false);
   const [type, setType] = useState<string>();
   const [duration, setDuration] = useState(String(DEFAULT_DURATION));
-  const [prompt, setPrompt] = useState<PromptVersion>('v0712');
+  const [model, setModel] = useState<GenerationModel>();
   const [wishes, setWishes] = useState('');
   const [file, setFile] = useState<{ name: string; status: 'reading' | 'ready' | 'error'; text?: string; error?: string }>();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -47,17 +47,15 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
   const matches = useMemo(() => (q ? reference.filter(l => lessonDisplayTitle(l).toLocaleLowerCase('ru').includes(q)) : reference).slice(0, 60), [reference, q]);
   const custom = !lesson && topic.trim().length > 0;
   const needsAfter = custom && reference.length > 0;
-  const valid = Boolean(subject && grade && topic.trim().length >= 3 && (!needsAfter || after) && file?.status !== 'reading');
+  const valid = Boolean(subject && grade && topic.trim().length >= 3 && model && (!needsAfter || after) && file?.status !== 'reading');
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !suggest) onCancel(); }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey); }, [onCancel, suggest]);
   const resetTopic = () => { setLesson(undefined); setAfter(undefined); };
   const pick = (l: Lesson) => { setLesson(l); setType(undefined); setTopic(lessonDisplayTitle(l)); setAfter(undefined); setSuggest(false); };
-  // The old prompt keeps its own rules: the reference type is fixed and a free topic has no default type.
-  const current = prompt !== 'old';
   const referenceType = lesson && lessonTypeLabel(lesson.lessonType);
-  const shownType = lesson ? (current && type) || referenceType : type ?? (current && custom ? FREE_DEFAULT_TYPE : undefined);
+  const shownType = lesson ? type || referenceType : type ?? (custom ? FREE_DEFAULT_TYPE : undefined);
   const submit = () => {
-    if (!valid || !subject || !grade) return;
-    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? (shownType && shownType !== referenceType ? lessonTypeKey(shownType) ?? lesson.lessonType : lesson.lessonType) : shownType, durationMinutes: Number(duration), notes: wishes.trim() || undefined, attachmentText: current && file?.status === 'ready' ? file.text : undefined, promptVersion: prompt, afterLessonNumber: needsAfter ? Number(after) : undefined });
+    if (!valid || !subject || !grade || !model) return;
+    onCreate({ subject, grade, topic: topic.trim(), lesson, lessonType: lesson ? (shownType && shownType !== referenceType ? lessonTypeKey(shownType) ?? lesson.lessonType : lesson.lessonType) : shownType, durationMinutes: Number(duration), model, notes: wishes.trim() || undefined, attachmentText: file?.status === 'ready' ? file.text : undefined, afterLessonNumber: needsAfter ? Number(after) : undefined });
   };
   return <div className="ds-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="create-lesson-title" className="ds-modal">
@@ -90,15 +88,15 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
           <p className="ds-body-s">В классе уже есть уроки. Укажите, после какого урока из плана поставить новый</p>
           <DsDropdown label="После какого урока" placeholder="Выберите тему урока" value={after} options={reference.map(l => ({ value: String(l.lessonNumber), label: `${l.lessonNumber}. ${lessonDisplayTitle(l)}` }))} onChange={setAfter} />
         </div>}
+        <div><span className="ds-label">Модель<span className="ds-required">*</span></span><DsDropdown label="Модель" placeholder="Выберите модель" value={model} options={GENERATION_MODEL_OPTIONS} onChange={v => setModel(v as GenerationModel)} /></div>
         <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
-          <div><span className="ds-label">Тип урока</span><DsDropdown label="Тип урока" placeholder="Выберите тип урока" value={shownType} options={typeOptions} disabled={Boolean(lesson) && !current} onChange={setType} /></div>
+          <div><span className="ds-label">Тип урока</span><DsDropdown label="Тип урока" placeholder="Выберите тип урока" value={shownType} options={typeOptions} onChange={setType} /></div>
           <div><span className="ds-label">Длительность</span><DsDropdown label="Длительность" value={duration} options={durationOptions} onChange={setDuration} /></div>
         </div>
       </div>
       <div className="flex flex-col gap-6">
         <div className="flex justify-center py-1"><button type="button" className="ds-simple-brand-s" aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}{more ? 'Скрыть дополнительные настройки' : 'Показать дополнительные настройки'}</button></div>
         {more && <>
-          <div><span className="ds-label">Версия промпта</span><DsDropdown label="Версия промпта" value={prompt} options={PROMPT_VERSIONS.map(o => ({ value: o.value, label: o.label }))} onChange={v => setPrompt(v as PromptVersion)} /></div>
           <div>
             <label htmlFor="lesson-wishes" className="ds-label">Пожелания</label>
             <div className="relative">
@@ -115,7 +113,7 @@ export function CreateLessonDialog({ initial, onCancel, onCreate }: { initial: C
               {file.status === 'ready' && <p className="ds-body-s text-ds-secondary" role="status">Файл прочитан и будет учтён в плане</p>}
               {file.status === 'error' && <p className="ds-body-s text-[#fa3448]" role="alert">{file.error}</p>}
             </div>}
-            <button type="button" disabled={!current} title={current ? undefined : 'Доступно для версии 07.12'} className={`ds-btn ds-btn-sm ds-btn-secondary${current ? '' : ' ds-soon-ctl'}`} onClick={() => fileInput.current?.click()}>{file ? 'Выбрать другой файл' : 'Выбрать файл'}</button>
+            <button type="button" className="ds-btn ds-btn-sm ds-btn-secondary" onClick={() => fileInput.current?.click()}>{file ? 'Выбрать другой файл' : 'Выбрать файл'}</button>
           </div>
         </>}
       </div>

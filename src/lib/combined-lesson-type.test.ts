@@ -48,9 +48,8 @@ describe('combined lesson type', () => {
     expect(validateLessonPlan(plan, combinedLesson, true, 45)).toContain('Сумма времени этапов должна быть ровно 45 минут');
   });
 
-  it('has no fixed stage schema in the new methodology but keeps the old one', () => {
+  it('has no fixed stage schema in the methodology', () => {
     expect(stageSpecFor(COMBINED_LESSON_TYPE, 45)).toBeUndefined();
-    expect(stageSpecFor(COMBINED_LESSON_TYPE, 45, 'old')?.names).toHaveLength(6);
   });
 
   it('accepts up to eight composed stages and rejects more', () => {

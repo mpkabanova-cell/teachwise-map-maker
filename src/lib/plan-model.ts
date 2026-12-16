@@ -2,6 +2,7 @@ import { marked } from 'marked';
 import { findLesson, lessonPlanId, lessonDisplayTitle } from './lesson-data';
 import type { Plan } from './lesson-plan';
 import type { GenerationInput } from './generation-api';
+import type { GenerationModel } from './generation-models';
 import { stageParts } from './stage-parts';
 import { lessonTypeLabel } from './lesson-types';
 import type { PlanJson } from './plan-contract';
@@ -28,7 +29,7 @@ export type EditorPlan = {
   content: Rich;
   homework: Rich;
   /** Teacher's own topic and parameters when the plan was made without a reference (free mode). */
-  freeInput?: { subject: string; grade: string; topic: string; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined; promptVersion?: 'v0712' | 'old' | undefined };
+  freeInput?: { subject: string; grade: string; topic: string; model?: GenerationModel | undefined; lessonType?: string | undefined; goal?: string | undefined; notes?: string | undefined; durationMinutes?: number | undefined };
   /** Original validated plan: kept for the technological card. */
   source?: Plan;
 };

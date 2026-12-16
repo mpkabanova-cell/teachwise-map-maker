@@ -1,86 +1,34 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { getLessons, type Lesson } from './lesson-data';
-import { stageSpecFor, validateLessonPlan, type Plan } from './lesson-plan';
-import { LEGACY_LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt-legacy.server';
+import { stageSpecFor } from './lesson-plan';
+import { LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt.server';
 import { buildSystemPrompt, generatePlan, generateFreePlan } from './generate-plan.server';
-import type { PromptVersion } from './prompt-versions';
 import { ABSENT, ATTACHMENT_NOTE, REQUEST_LABELS } from './lesson-request.server';
 
-const { stream } = vi.hoisted(() => ({ stream: vi.fn() }));
-vi.mock('./lesson-gateway.server', () => ({ createLessonGateway: () => ({ stream }) }));
+const { stream, gateway } = vi.hoisted(() => {
+  const stream = vi.fn();
+  return { stream, gateway: vi.fn(() => ({ stream })) };
+});
+vi.mock('./lesson-gateway.server', () => ({ createLessonGateway: gateway }));
 vi.mock('./lesson-digests.server', () => ({ loadDigests: async () => [], saveDigest: async () => {} }));
 vi.mock('./lesson-context', () => ({ buildLessonContext: () => ({}), checkAgainstContext: () => [], makeDigest: () => ({}) }));
-afterEach(() => { vi.unstubAllEnvs(); stream.mockReset(); });
+afterEach(() => { vi.unstubAllEnvs(); stream.mockReset(); gateway.mockClear(); });
 
 function lessonFixture(number = 1): Lesson {
   const lesson = getLessons('Математика', '6 класс').find(row => row.lessonNumber === number);
   if (!lesson) throw new Error('Missing fixture lesson');
   return lesson;
 }
-function planFixture(lesson: Lesson, version: PromptVersion): Plan {
-  const spec = stageSpecFor(lesson.lessonType, 45, version);
-  if (!spec) throw new Error('Missing stage schema');
-  return {
-    lesson: { number: lesson.lessonNumber, title: lesson.lessonTopic, subject: lesson.subject, grade: lesson.grade, section: lesson.unitTopic, lessonType: lesson.lessonType, durationMinutes: 45, quarter: lesson.quarter, week: lesson.week },
-    goal: { content: `## Цель урока\n${lesson.goal}` },
-    objectives: { content: '## Задачи урока\n1. Применить способ.' },
-    plannedResults: { title: '## Планируемые результаты', table: '| Группа результатов | Содержание |\n|---|---|\n| Предметные | Решают задачу. |' },
-    keyConcepts: { title: '## Понятия урока', table: `| Основные понятия | Новые понятия |\n|---|---|\n| ${lesson.keyConcepts.join('; ') || '—'} | ${lesson.newConcepts.join('; ') || '—'} |` },
-    prerequisites: { title: '## Опорные знания и умения', content: '1. Выполняют вычисления.' },
-    lessonStages: spec.names.map((name, i) => ({ id: `stage-${i + 1}`, durationMinutes: spec.minutes[i] ?? 0, content: `### ${i + 1}. ${name}\n**Цель этапа:** Проверить способ.\n**Деятельность учителя**\nПредложите задачу.\n**Деятельность учащихся**\nРешают задачу.\n**Результат этапа:** Получен ответ.${version === 'old' ? '' : '\n**Материалы:** Лист.'}` })),
-    lessonContent: { title: '## Содержание урока', content: 'Содержание распределено по этапам урока.' },
-    homework: { content: '' },
-  };
-}
-
-it('uses exactly the uploaded old prompt without newer system extensions', () => {
-  expect(buildSystemPrompt(45, 'old')).toBe(LEGACY_LESSON_PLAN_SYSTEM_PROMPT);
-  expect(buildSystemPrompt(60, 'old')).toBe(LEGACY_LESSON_PLAN_SYSTEM_PROMPT);
-  expect(buildSystemPrompt(45, 'v0712')).not.toBe(LEGACY_LESSON_PLAN_SYSTEM_PROMPT);
-});
-it.each([
-  ['Изучение и освоение нового', [3, 5, 4, 2, 12, 7, 7, 5]],
-  ['Закрепление и применение', [3, 5, 5, 8, 10, 7, 4, 3]],
-  ['Систематизация и обобщение', [3, 5, 5, 7, 8, 9, 5, 3]],
-  ['Контроль и оценивание результатов', [3, 5, 30, 4, 3]],
-] as const)('uses the uploaded old timing for %s', (type, minutes) => {
-  expect(stageSpecFor(type, 45, 'old')?.minutes).toEqual(minutes);
-  expect(stageSpecFor(type, 60, 'old')?.minutes.reduce((sum, n) => sum + n, 0)).toBe(60);
-});
-it('maps old application lessons to generalization, as required by the old prompt', () => {
-  expect(stageSpecFor('урок применения знаний', 45, 'old')).toEqual(stageSpecFor('Систематизация и обобщение', 45, 'old'));
-});
-it('validates old detailed stages without imposing current materials or compact stages', () => {
-  const lesson = lessonFixture();
-  const plan = planFixture(lesson, 'old');
-  expect(plan.lessonStages).toHaveLength(8);
-  expect(validateLessonPlan(plan, lesson, false, 45, 'old')).toEqual([]);
-  expect(validateLessonPlan(plan, lesson, false, 45, 'v0712')).toContain('Нет материалов этапа 1');
-});
-it('keeps the old methodology for catalog generation, including lesson 39', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
-  const lesson = lessonFixture(39);
-  stream.mockResolvedValue(JSON.stringify(planFixture(lesson, 'old')));
-  const result = await generatePlan(39, 'Математика', '6 класс', 45, undefined, 'old');
-  expect(result.lessonStages).toHaveLength(8);
-  expect(stream).toHaveBeenCalledTimes(1);
-  expect(stream.mock.calls[0]?.[0]).toBe(LEGACY_LESSON_PLAN_SYSTEM_PROMPT);
-  const input = JSON.parse(String(stream.mock.calls[0]?.[1])) as { requiredStages: { minutes: number[] } };
-  expect(input.requiredStages.minutes).toEqual([3, 5, 4, 2, 12, 7, 7, 5]);
-});
-it('keeps the old methodology for free generation', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
-  const lesson = { ...lessonFixture(), lessonNumber: 0, lessonTopic: 'Своя тема', lessonType: 'Изучение и освоение нового', quarter: 0, week: 0, goal: '', keyConcepts: [], newConcepts: [] };
-  stream.mockResolvedValue(JSON.stringify(planFixture(lesson, 'old')));
-  const result = await generateFreePlan({ subject: lesson.subject, grade: lesson.grade, topic: lesson.lessonTopic, lessonType: lesson.lessonType, promptVersion: 'old' });
-  expect(result.lessonStages).toHaveLength(8);
-  expect(stream.mock.calls[0]?.[0]).toBe(LEGACY_LESSON_PLAN_SYSTEM_PROMPT);
+it('builds generation only from the latest uploaded prompt', () => {
+  expect(buildSystemPrompt(45)).toContain(LESSON_PLAN_SYSTEM_PROMPT);
+  expect(buildSystemPrompt(45)).toContain('этот урок длится ровно 45 минут');
 });
 /** Reads the text template of the user message back into its parameters. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function sent(call = 0): any {
   const message = String(stream.mock.calls[call]?.[1]);
   const marks = Object.entries(REQUEST_LABELS).map(([key, label]) => ({ key, label, at: message.search(new RegExp(`(?:^|\\n\\n)${label}:`)) })).filter(m => m.at >= 0).sort((a, b) => a.at - b.at);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const out: Record<string, any> = { message };
   marks.forEach((m, i) => {
     const raw = message.slice(message.indexOf(`${m.label}:`, m.at) + m.label.length + 1, marks[i + 1]?.at ?? message.length).trim();
@@ -103,6 +51,7 @@ it('exchanges catalog data with the model by the current contract', async () => 
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   const result = await generatePlan(1);
   expect(stream).toHaveBeenCalledTimes(1);
+  expect(gateway).toHaveBeenCalledWith('test-key', 'openai/gpt-6-luna', undefined);
   const input = sent();
   expect(input).toMatchObject({ operation: 'generate_from_reference', topic: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, additionalPrompt: null, basePlan: null });
   expect(input.reference.lessonGoal).toBe(lesson.goal);
@@ -113,6 +62,13 @@ it('exchanges catalog data with the model by the current contract', async () => 
   expect(result.homework.content).toBe('');
   expect(result.lessonStages[0]?.content).toContain('**Материалы:**\n\n- Рабочий лист');
   expect(result.lessonStages[1]?.content).toContain('**Материалы:**\n\n—');
+});
+it('passes the selected GigaChat model to the gateway without requiring the Luna key', async () => {
+  const lesson = lessonFixture();
+  const spec = stageSpecFor(lesson.lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'GigaChat/GigaChat-4-708B-A41');
+  expect(gateway).toHaveBeenCalledWith('', 'GigaChat/GigaChat-4-708B-A41', undefined);
 });
 it('marks changed catalog parameters as adaptation and passes the wishes', async () => {
   vi.stubEnv('PENROUTER_API_KEY', 'test-key');
@@ -142,7 +98,7 @@ it('adapts a reference lesson to a type the teacher chose instead of the referen
   const spec = stageSpecFor('Контроль и оценивание результатов', 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель', keyConcepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] };
-  const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: 'Контроль и оценивание результатов', basePlan });
+  const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { lessonType: 'Контроль и оценивание результатов', basePlan });
   const input = sent();
   expect(input).toMatchObject({ operation: 'adapt', lessonType: 'Контроль и оценивание', basePlan: { title: lesson.lessonTopic } });
   expect(input.reference.lessonType).toBe('Изучение нового');
@@ -155,7 +111,7 @@ it('does not send a base plan when nothing in the reference lesson was changed',
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
-  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'x', durationMinutes: 45, goal: '', keyConcepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] } });
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'x', durationMinutes: 45, goal: '', keyConcepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] } });
   expect(sent()).toMatchObject({ operation: 'generate_from_reference', basePlan: null });
 });
 it('passes the similar reference row for a teacher\'s own topic in a subject with a programme', async () => {
@@ -187,7 +143,7 @@ it('passes the attached material apart from the wishes and treats it as adaptati
   vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
-  await generatePlan(1, 'Математика', '6 класс', 45, 'Работа в парах', 'v0712', { attachmentText: 'Задание из файла' });
+  await generatePlan(1, 'Математика', '6 класс', 45, 'Работа в парах', 'openai/gpt-6-luna', { attachmentText: 'Задание из файла' });
   expect(sent()).toMatchObject({ operation: 'adapt', additionalPrompt: 'Работа в парах', attachmentText: 'Задание из файла' });
   stream.mockClear();
   const learning = stageSpecFor('Изучение и освоение нового', 45)!;
@@ -202,7 +158,7 @@ it('adds the attachment note only when a file is attached', async () => {
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   await generatePlan(1);
   expect(sent().message).not.toContain(ATTACHMENT_NOTE);
-  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { attachmentText: 'Задание из файла' });
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { attachmentText: 'Задание из файла' });
   expect(sent(1).message).toContain(ATTACHMENT_NOTE);
 });
 it('regenerates only the lesson flow from the current plan and the teacher\'s request', async () => {
@@ -212,7 +168,7 @@ it('regenerates only the lesson flow from the current plan and the teacher\'s re
   const answer = contractAnswer(spec.names, spec.minutes);
   const basePlan = { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, goal: 'Цель учителя', keyConcepts: ['понятие учителя'], newConcepts: ['новое понятие учителя'], educationalResults: ['Результат учителя'], objectives: ['Задача учителя'], stages: answer.stages };
   stream.mockResolvedValueOnce(JSON.stringify(answer)).mockResolvedValueOnce(JSON.stringify({ stages: answer.stages.map(s => ({ ...s, teacherActivity: 'Новый сценарий.' })) }));
-  const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'v0712', { basePlan, regenerate: { request: 'Добавь работу в парах' } });
+  const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { basePlan, regenerate: { request: 'Добавь работу в парах' } });
   // A full plan instead of the stages is sent back for correction.
   expect(stream).toHaveBeenCalledTimes(2);
   const message = sent().message as string;

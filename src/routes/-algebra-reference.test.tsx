@@ -30,8 +30,9 @@ describe('Учитель может выбрать урок алгебры дл�
       await choose(dialog, 'Параллель', String(grade));
       fireEvent.change(within(dialog).getByRole('combobox', { name: 'Тема урока*' }), { target: { value: 'Итоговая контрольная работа «Курс алгебры' } });
       fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(`Часть 2.*102\\.`) }));
+      await choose(dialog, 'Модель', 'openai/gpt-6-luna');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
-      await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102, durationMinutes: 45, promptVersion: 'v0712' }, expect.any(Function)));
+      await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: `${grade} класс`, lessonNumber: 102, durationMinutes: 45, model: 'openai/gpt-6-luna' }, expect.any(Function)));
       expect(await screen.findByText('Генерируем цели, задачи и план урока')).toBeDefined();
     });
   }
@@ -43,8 +44,9 @@ describe('Учитель может выбрать урок алгебры дл�
     fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp('Часть 2.*102\\.') }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Пожелания' }), { target: { value: 'Добавь резервное задание' } });
+    await choose(dialog, 'Модель', 'openai/gpt-6-luna');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
-    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: '7 класс', lessonNumber: 102, notes: 'Добавь резервное задание', durationMinutes: 45, promptVersion: 'v0712' }, expect.any(Function)));
+    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Алгебра', grade: '7 класс', lessonNumber: 102, notes: 'Добавь резервное задание', durationMinutes: 45, model: 'openai/gpt-6-luna' }, expect.any(Function)));
   });
 });
 
@@ -57,6 +59,8 @@ describe('Создание урока по своей теме', () => {
     const createButton = within(dialog).getByRole('button', { name: 'Создать урок' });
     expect((createButton as HTMLButtonElement).disabled).toBe(true);
     await choose(dialog, 'После какого урока', '1. ' + (await import('@/lib/lesson-data')).lessonDisplayTitle((await import('@/lib/lesson-data')).getLessons('Алгебра', '8 класс')[0]!));
+    expect((createButton as HTMLButtonElement).disabled).toBe(true);
+    await choose(dialog, 'Модель', 'openai/gpt-6-luna');
     expect((createButton as HTMLButtonElement).disabled).toBe(false);
   });
   it('Без тематического плана урок генерируется по теме на выбранную длительность', async () => {
@@ -68,7 +72,8 @@ describe('Создание урока по своей теме', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Показать дополнительные настройки' }));
     expect(within(dialog).getByRole('button', { name: 'Скрыть дополнительные настройки' })).toBeDefined();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Пожелания' }), { target: { value: 'Добавь 3 задания для самостоятельной работы' } });
+    await choose(dialog, 'Модель', 'openai/gpt-6-luna');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать урок' }));
-    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Биология', grade: '9 класс', topic: 'Строение клетки', lessonType: 'Изучение и освоение нового', notes: 'Добавь 3 задания для самостоятельной работы', durationMinutes: 90, promptVersion: 'v0712' }, expect.any(Function)));
+    await waitFor(() => expect(requestLessonPlan).toHaveBeenCalledWith({ subject: 'Биология', grade: '9 класс', topic: 'Строение клетки', lessonType: 'Изучение и освоение нового', notes: 'Добавь 3 задания для самостоятельной работы', durationMinutes: 90, model: 'openai/gpt-6-luna' }, expect.any(Function)));
   });
 });

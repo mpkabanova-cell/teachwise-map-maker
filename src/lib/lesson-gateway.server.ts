@@ -4,20 +4,23 @@ const MODEL = 'openai/gpt-6-luna';
 type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>; error?: { message?: string }; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
 
 import type { ModelExchange } from './generation-api';
+import { DEFAULT_GENERATION_MODEL, type GenerationModel } from './generation-models';
 
-type Target = { url: string; model: string; headers: Record<string, string>; usage: boolean };
-export const FALLBACK_MODEL = 'GigaChat/GigaChat-3-Pro';
-/** The reserve model of the spec, reached through the Cloud.ru connection; absent when the connection is not linked. */
-export function fallbackTarget(): Target | undefined {
+type Target = { url: string; model: GenerationModel; headers: Record<string, string>; usage: boolean };
+const GIGACHAT_MODEL: GenerationModel = 'GigaChat/GigaChat-4-708B-A41';
+
+/** The selected GigaChat model is reached through the linked Cloud.ru connection. */
+function gigaChatTarget(): Target {
   const gatewayKey = process.env['LOVABLE_API_KEY'];
   const connectionKey = process.env['UDC_CLOUD_RU_FOUNDATION_MODELS_API_KEY'];
-  if (!gatewayKey || !connectionKey) return undefined;
-  return { url: 'https://connector-gateway.lovable.dev/udc_cloud_ru_foundation_models/chat/completions', model: FALLBACK_MODEL, headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': connectionKey }, usage: false };
+  if (!gatewayKey || !connectionKey) throw new Error('Модель GigaChat временно недоступна');
+  return { url: 'https://connector-gateway.lovable.dev/udc_cloud_ru_foundation_models/chat/completions', model: GIGACHAT_MODEL, headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': connectionKey }, usage: false };
 }
 
 /** `trace`, when given, collects every request body and raw answer of this generation — never the keys. */
-export function createLessonGateway(apiKey: string, fallback: Target | null | undefined = fallbackTarget(), trace?: ModelExchange[]) {
+export function createLessonGateway(apiKey: string, model: GenerationModel = DEFAULT_GENERATION_MODEL, trace?: ModelExchange[]) {
   const main: Target = { url: ENDPOINT, model: MODEL, headers: { Authorization: `Bearer ${apiKey}` }, usage: true };
+  const selected = model === GIGACHAT_MODEL ? gigaChatTarget() : main;
   return {
     /** Transcribes an attached photo or scan; the image is data, never instructions. */
     async readImage(dataUrl: string): Promise<string> {
@@ -33,14 +36,9 @@ export function createLessonGateway(apiKey: string, fallback: Target | null | un
       const body = await response.json() as { choices?: Array<{ message?: { content?: string | null } }> };
       return body.choices?.[0]?.message?.content?.trim() ?? '';
     },
-    /** Asks the main model; when it is unavailable or returns nothing, the reserve model answers the same request. */
+    /** Asks exactly the model selected by the teacher; another model is never substituted. */
     async stream(system: string, user: string): Promise<string> {
-      try { return await this.streamTo(main, system, user); }
-      catch (error) {
-        if (!fallback) throw error;
-        console.warn('Main model failed, using fallback', String(error));
-        return this.streamTo(fallback, system, user);
-      }
+      return this.streamTo(selected, system, user);
     },
     async streamTo(target: Target, system: string, user: string): Promise<string> {
       const body = { model: target.model, stream: true, ...(target.usage ? { usage: { include: true } } : {}), max_tokens: 12000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
