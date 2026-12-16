@@ -26,9 +26,7 @@ type Regeneration = { request: string | null; current: PlanJson };
 
 /** One exchange under the current contract: the model returns section 9, the service adds the constants and validates. */
 async function generateByContract(system: string, input: LessonRequest, meta: PlanMeta, validate: (plan: Plan) => string[], model: GenerationModel, regeneration?: Regeneration, trace?: ModelExchange[]): Promise<Plan> {
-  const apiKey = model === DEFAULT_GENERATION_MODEL ? process.env['PENROUTER_API_KEY'] : '';
-  if (model === DEFAULT_GENERATION_MODEL && !apiKey) throw new Error('Сервис генерации временно недоступен');
-  const gateway = createLessonGateway(apiKey ?? '', model, trace);
+  const gateway = createLessonGateway(model, trace);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await gateway.stream(system, buildUserMessage(input, correction, regeneration));

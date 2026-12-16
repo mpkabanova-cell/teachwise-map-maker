@@ -10,11 +10,9 @@ export const Route = createFileRoute('/api/attachment-text')({
       let image: string;
       try { image = input.parse(await request.json()).image; }
       catch { return Response.json({ error: 'Проверьте файл' }, { status: 400 }); }
-      const apiKey = process.env['PENROUTER_API_KEY'];
-      if (!apiKey) return Response.json({ error: 'Сервис временно недоступен' }, { status: 503 });
       try {
         const { createLessonGateway } = await import('@/lib/lesson-gateway.server');
-        const text = await createLessonGateway(apiKey).readImage(image);
+        const text = await createLessonGateway().readImage(image);
         return Response.json({ text });
       } catch (error) {
         console.error('Attachment recognition failed', String(error));

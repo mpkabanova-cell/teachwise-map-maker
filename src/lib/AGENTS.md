@@ -1,7 +1,7 @@
 # src/lib: generation rules
 
 - Send the current-prompt user message as the spec's text template (lesson-request.server.ts), service extras under their own label; the system prompt stays one for all cases.
-- Send every generation to the teacher-selected model: openai/gpt-6-luna through OpenRouter or GigaChat/GigaChat-4-708B-A41 through the Cloud.ru connector; never substitute the other model on failure.
+- Call every model the same way: Cloud.ru Foundation Models chat completions (directly with CLOUD_RU_API_KEY, else through the linked connection), `model` = the teacher's choice, temperature 0.5, presence_penalty 0, top_p 0.95; never substitute another model on failure.
 - Name the arrays `keyConcepts` and `newConcepts` (spec of 15.12; the editor field stays `concepts`) and keep them as separate required arrays in the model and service contracts; map them to separate editor fields, UI sections and exports, while preserving them during stage-only regeneration.
 - Regenerate «Ход урока» with `regenerate` + `basePlan`: the model returns only `stages`, merged with the teacher's other blocks before the usual validation.
 - Open the teacher request form before regeneration; send its optional trimmed text in `regenerate.request`, keep it on failure, and clear it only on success to prevent losing a retry request.

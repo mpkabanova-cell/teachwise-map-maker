@@ -45,13 +45,12 @@ const contractAnswer = (titles: string[], minutes: number[]) => ({
   stages: titles.map((title, i) => ({ title, durationMinutes: minutes[i] ?? 0, goal: 'Проверить способ.', teacherActivity: 'Предложите задачу.', studentActivity: 'Решают задачу и объясняют решение.', result: 'Получен и проверен ответ.', materials: i === 0 ? ['Рабочий лист'] : [] })),
 });
 it('exchanges catalog data with the model by the current contract', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   const result = await generatePlan(1);
   expect(stream).toHaveBeenCalledTimes(1);
-  expect(gateway).toHaveBeenCalledWith('test-key', 'openai/gpt-6-luna', undefined);
+  expect(gateway).toHaveBeenCalledWith('openai/gpt-6-luna', undefined);
   const input = sent();
   expect(input).toMatchObject({ operation: 'generate_from_reference', topic: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 45, additionalPrompt: null, basePlan: null });
   expect(input.reference.lessonGoal).toBe(lesson.goal);
@@ -68,17 +67,15 @@ it('passes the selected GigaChat model to the gateway without requiring the Luna
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'GigaChat/GigaChat-4-708B-A41');
-  expect(gateway).toHaveBeenCalledWith('', 'GigaChat/GigaChat-4-708B-A41', undefined);
+  expect(gateway).toHaveBeenCalledWith('GigaChat/GigaChat-4-708B-A41', undefined);
 });
 it('marks changed catalog parameters as adaptation and passes the wishes', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const spec = stageSpecFor(lessonFixture().lessonType, 60)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   await generatePlan(1, 'Математика', '6 класс', 60, 'Больше работы в парах');
   expect(sent()).toMatchObject({ operation: 'adapt', durationMinutes: 60, additionalPrompt: 'Больше работы в парах' });
 });
 it('asks for a correction when the answer has fields outside the contract', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
   const good = contractAnswer(spec.names, spec.minutes);
   stream.mockResolvedValueOnce(JSON.stringify({ ...good, homework: 'Решить задачи' })).mockResolvedValueOnce(JSON.stringify(good));
@@ -87,13 +84,11 @@ it('asks for a correction when the answer has fields outside the contract', asyn
   expect(sent(1).correction).toContain('Лишние поля');
 });
 it('rejects an answer whose stage minutes do not total the chosen duration', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes.map((m, i) => i === 0 ? m + 1 : m))));
   await expect(generatePlan(1)).rejects.toThrow('Не удалось проверить готовый план');
 });
 it('adapts a reference lesson to a type the teacher chose instead of the reference one', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const lesson = lessonFixture();
   const spec = stageSpecFor('Контроль и оценивание результатов', 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
@@ -107,7 +102,6 @@ it('adapts a reference lesson to a type the teacher chose instead of the referen
   expect(result.lesson.lessonType).toBe('Контроль и оценивание результатов');
 });
 it('does not send a base plan when nothing in the reference lesson was changed', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
@@ -115,7 +109,6 @@ it('does not send a base plan when nothing in the reference lesson was changed',
   expect(sent()).toMatchObject({ operation: 'generate_from_reference', basePlan: null });
 });
 it('passes the similar reference row for a teacher\'s own topic in a subject with a programme', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const lesson = lessonFixture(39);
   const spec = stageSpecFor('Изучение и освоение нового', 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
@@ -127,7 +120,6 @@ it('passes the similar reference row for a teacher\'s own topic in a subject wit
   expect(result.lesson.title).toBe(lesson.lessonTopic.toLocaleUpperCase('ru'));
 });
 it('sends a free topic without a chosen type as «Изучение нового»', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const learning = stageSpecFor('Изучение и освоение нового', 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(learning.names, learning.minutes)));
   const result = await generateFreePlan({ subject: 'Астрономия', grade: '10 класс', topic: 'Фазы Луны', goal: 'Объяснять смену фаз' });
@@ -140,7 +132,6 @@ it('sends a free topic without a chosen type as «Изучение нового�
   expect(result.lessonStages).toHaveLength(8);
 });
 it('passes the attached material apart from the wishes and treats it as adaptation', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   await generatePlan(1, 'Математика', '6 класс', 45, 'Работа в парах', 'openai/gpt-6-luna', { attachmentText: 'Задание из файла' });
@@ -153,7 +144,6 @@ it('passes the attached material apart from the wishes and treats it as adaptati
 });
 
 it('adds the attachment note only when a file is attached', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const spec = stageSpecFor(lessonFixture().lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
   await generatePlan(1);
@@ -162,7 +152,6 @@ it('adds the attachment note only when a file is attached', async () => {
   expect(sent(1).message).toContain(ATTACHMENT_NOTE);
 });
 it('regenerates only the lesson flow from the current plan and the teacher\'s request', async () => {
-  vi.stubEnv('PENROUTER_API_KEY', 'test-key');
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   const answer = contractAnswer(spec.names, spec.minutes);
