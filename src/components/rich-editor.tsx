@@ -3,6 +3,7 @@ import katex from 'katex';
 import { Braces, Image as ImageIcon, Link2, List, ListOrdered, Minus, Radical, Strikethrough, Subscript, Superscript } from 'lucide-react';
 import aiOrb from '@/assets/ai-orb.webp.asset.json';
 import { Button } from '@/components/ui/button';
+import type { PlanFragment } from '@/lib/assistant-plan';
 
 const ALLOWED = new Set(['p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
 const RENAME: Record<string, string> = { b: 'strong', i: 'em', strike: 's', del: 's', div: 'p', h1: 'p', h2: 'p', h3: 'p', h4: 'p' };
@@ -63,7 +64,7 @@ function serialize(root: HTMLElement) {
 }
 
 /** Inline-editable rich field: a click places the caret, selection shows the floating toolbar. */
-export function Editable({ value, onChange, as = 'div', className = '', placeholder, singleLine = false, label }: { value: string; onChange: (html: string) => void; as?: ElementType; className?: string; placeholder?: string; singleLine?: boolean; label: string }) {
+export function Editable({ value, onChange, as = 'div', className = '', placeholder, singleLine = false, label, field }: { value: string; onChange: (html: string) => void; as?: ElementType; className?: string; placeholder?: string; singleLine?: boolean; label: string; /** The plan JSON field this text belongs to: locates selections and assistant changes. */ field?: string | undefined }) {
   const ref = useRef<HTMLElement>(null);
   const last = useRef<string | null>(null);
   const Tag = as;
@@ -83,7 +84,7 @@ export function Editable({ value, onChange, as = 'div', className = '', placehol
     el.addEventListener('flush-plan-field', emit);
     return () => el.removeEventListener('flush-plan-field', emit);
   });
-  return <Tag ref={ref} data-rich="" contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline={!singleLine} data-placeholder={placeholder}
+  return <Tag ref={ref} data-rich="" data-field={field} contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline={!singleLine} data-placeholder={placeholder}
     className={`rich-editable ${className}`}
     onInput={emit} onBlur={emit}
     onKeyDown={(e: React.KeyboardEvent) => { if (singleLine && e.key === 'Enter') e.preventDefault(); }}
@@ -101,8 +102,30 @@ function rootOf(node: Node | null): HTMLElement | null {
   return el?.closest<HTMLElement>('[data-rich]') ?? null;
 }
 
-/** One floating toolbar for all editable fields + formula editor. */
-export function FormatToolbar() {
+/** The selected text split by the plan fields it covers; formulas are returned as their LaTeX source. */
+export function selectedFragments(): PlanFragment[] {
+  const sel = document.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return [];
+  const range = sel.getRangeAt(0);
+  const fragments: PlanFragment[] = [];
+  document.querySelectorAll<HTMLElement>('[data-rich][data-field]').forEach(el => {
+    if (!range.intersectsNode(el)) return;
+    const whole = document.createRange(); whole.selectNodeContents(el);
+    const part = range.cloneRange();
+    if (part.compareBoundaryPoints(Range.START_TO_START, whole) < 0) part.setStart(whole.startContainer, whole.startOffset);
+    if (part.compareBoundaryPoints(Range.END_TO_END, whole) > 0) part.setEnd(whole.endContainer, whole.endOffset);
+    const holder = document.createElement('div');
+    holder.appendChild(part.cloneContents());
+    holder.querySelectorAll<HTMLElement>('span[data-tex]').forEach(span => span.replaceWith(`\\(${span.dataset['tex'] ?? ''}\\)`));
+    holder.querySelectorAll('p, li, br, tr').forEach(block => block.after('\n'));
+    const text = (holder.textContent ?? '').replace(/\u00a0/g, ' ').replace(/[ \t]*\n\s*/g, '\n').trim();
+    if (text) fragments.push({ field: el.dataset['field'] ?? '', text });
+  });
+  return fragments;
+}
+
+/** One floating toolbar for all editable fields + formula editor; the orb sends the selection to the assistant. */
+export function FormatToolbar({ onAskAssistant }: { onAskAssistant?: ((fragments: PlanFragment[]) => void) | undefined } = {}) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [math, setMath] = useState<{ span: HTMLElement; tex: string; top: number; left: number } | null>(null);
   useEffect(() => {
@@ -156,7 +179,7 @@ export function FormatToolbar() {
       <B label="Нумерованный список" onDown={cmd('insertOrderedList')}><ListOrdered size={18} strokeWidth={2} /></B>
       <B label="Ссылка" onDown={e => { e.preventDefault(); const url = window.prompt('Адрес ссылки', 'https://'); if (url && /^(https?:|mailto:)/i.test(url)) document.execCommand('createLink', false, url); }}><Link2 size={18} strokeWidth={2} /></B>
       <B label="Разделитель"><Minus size={18} strokeWidth={2} /></B>
-      <B label="ИИ-помощник"><img src={aiOrb.url} alt="" width={24} height={24} /></B>
+      <B label="ИИ-помощник" {...(onAskAssistant ? { onDown: (e: React.MouseEvent) => { e.preventDefault(); const fragments = selectedFragments(); if (fragments.length) onAskAssistant(fragments); } } : {})}><img src={aiOrb.url} alt="" width={24} height={24} /></B>
     </div>}
     {math && <div className="fixed z-50 w-80 rounded-lg border bg-popover p-3 shadow-lg" style={{ top: math.top, left: math.left }} role="dialog" aria-label="Изменить формулу">
       <label className="mb-1 block text-xs font-semibold text-muted-foreground">Формула (LaTeX), дробь: \frac{'{'}1{'}'}{'{'}2{'}'}</label>

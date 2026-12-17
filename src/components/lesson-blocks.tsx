@@ -8,6 +8,7 @@ import { Editable } from '@/components/rich-editor';
 import { RichView, plainText } from '@/components/ds-controls';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { stageField } from '@/lib/assistant-plan';
 import { totalMinutes, type EditorPlan, type EditorStage } from '@/lib/plan-model';
 
 type Update = (fn: (p: EditorPlan) => EditorPlan) => void;
@@ -43,8 +44,8 @@ export function MaterialsBlock() {
   </section>;
 }
 
-const Field = ({ edit, html, label, onChange, className = '' }: { edit: boolean; html: string; label: string; onChange: (v: string) => void; className?: string }) =>
-  edit ? <Editable label={label} value={html} onChange={onChange} className={`result-rich ds-text ${className}`} /> : <RichView html={html} className={`ds-text ${className}`} />;
+const Field = ({ edit, html, label, onChange, className = '', field }: { edit: boolean; html: string; label: string; onChange: (v: string) => void; className?: string; field: string }) =>
+  edit ? <Editable label={label} field={field} value={html} onChange={onChange} className={`result-rich ds-text ${className}`} /> : <RichView html={html} className={`ds-text ${className}`} />;
 
 /** «Tasks Block / Opened»: goal (when the hero has none), key concepts as chips, planned results and tasks. A single group of results carries no group heading. */
 export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPlan; withGoal: boolean; update?: Update | undefined; warning?: string | undefined }) {
@@ -58,13 +59,13 @@ export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPl
       <button type="button" className="ds-ghost !p-0" aria-expanded={open} aria-label={open ? 'Свернуть блок' : 'Развернуть блок'} onClick={() => setOpen(o => !o)}>{open ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}</button>
     </div>
     {open && <div className="ds-block-body">
-      {withGoal && <div className="ds-section"><h3 className="ds-h5">Цель урока</h3><Field edit={edit} label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
-      <div className="ds-section"><h3 className="ds-h5">Ключевые понятия</h3><Field edit={edit} label="Ключевые понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} className="ds-chips" /></div>
-      {plainText(plan.newConcepts) && <div className="ds-section"><h3 className="ds-h5">Новые понятия</h3><Field edit={edit} label="Новые понятия" html={plan.newConcepts} onChange={v => set(p => ({ ...p, newConcepts: v }))} className="ds-chips" /></div>}
+      {withGoal && <div className="ds-section"><h3 className="ds-h5">Цель урока</h3><Field edit={edit} field="goal" label="Цель урока" html={plan.header.goal} onChange={v => set(p => ({ ...p, header: { ...p.header, goal: v } }))} /></div>}
+      <div className="ds-section"><h3 className="ds-h5">Ключевые понятия</h3><Field edit={edit} field="keyConcepts" label="Ключевые понятия" html={plan.concepts} onChange={v => set(p => ({ ...p, concepts: v }))} className="ds-chips" /></div>
+      {plainText(plan.newConcepts) && <div className="ds-section"><h3 className="ds-h5">Новые понятия</h3><Field edit={edit} field="newConcepts" label="Новые понятия" html={plan.newConcepts} onChange={v => set(p => ({ ...p, newConcepts: v }))} className="ds-chips" /></div>}
       <div className="ds-section"><h3 className="ds-h5">Планируемые результаты</h3>
-        {plan.results.map(r => <div key={r.id} className="ds-group">{plan.results.length > 1 && <h4 className="ds-group-label">{r.label}</h4>}<Field edit={edit} label={plan.results.length > 1 ? `${r.label} результаты` : 'Планируемые результаты'} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
+        {plan.results.map(r => <div key={r.id} className="ds-group">{plan.results.length > 1 && <h4 className="ds-group-label">{r.label}</h4>}<Field edit={edit} field="educationalResults" label={plan.results.length > 1 ? `${r.label} результаты` : 'Планируемые результаты'} html={r.content} onChange={v => set(p => ({ ...p, results: p.results.map(x => x.id === r.id ? { ...x, content: v } : x) }))} /></div>)}
       </div>
-      <div className="ds-section"><h3 className="ds-h5">Задачи урока</h3><Field edit={edit} label="Задачи урока" html={plan.objectives} onChange={v => set(p => ({ ...p, objectives: v }))} /></div>
+      <div className="ds-section"><h3 className="ds-h5">Задачи урока</h3><Field edit={edit} field="objectives" label="Задачи урока" html={plan.objectives} onChange={v => set(p => ({ ...p, objectives: v }))} /></div>
     </div>}
   </section>;
 }
@@ -83,23 +84,23 @@ export function StagesList({ plan, update }: { plan: EditorPlan; update?: Update
     // Empty materials are not shown at all; the other fields stay editable.
     if (!plainText(html) && (!edit || field === 'materials')) return null;
     if (field === 'materials' && plainText(html) === '—') return null;
-    return <div key={field} className="ds-group"><h4 className="ds-group-label">{name}</h4>{edit ? <Editable label={`${['Действия учеников этапа', 'Результат этапа', 'Материалы этапа'][k]} ${i + 1}`} value={html} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich ds-text" /> : <RichView html={html} className="ds-text" />}</div>;
+    return <div key={field} className="ds-group"><h4 className="ds-group-label">{name}</h4>{edit ? <Editable field={stageField(s.id, (['studentActivity', 'result', 'materials'] as const)[k]!)} label={`${['Действия учеников этапа', 'Результат этапа', 'Материалы этапа'][k]} ${i + 1}`} value={html} placeholder="Заполните поле" onChange={v => setStage(s.id, { [field]: v })} className="result-rich ds-text" /> : <RichView html={html} className="ds-text" />}</div>;
   });
   return <ol className="ds-stages" aria-label="Этапы урока">
     {plan.stages.map((s, i) => <li key={s.id} className="ds-step" data-dragging={drag === s.id ? '' : undefined} data-over={over === s.id && drag !== s.id ? '' : undefined}
       onDragOver={edit ? e => { e.preventDefault(); setOver(s.id); } : undefined} onDragLeave={edit ? () => setOver(o => o === s.id ? undefined : o) : undefined}
       onDrop={edit ? e => { e.preventDefault(); if (drag) move(drag, s.id); setDrag(undefined); setOver(undefined); } : undefined}>
       <div className="ds-step-time">{edit
-        ? <label className="inline-flex items-baseline gap-1"><input inputMode="numeric" value={String(s.minutes)} style={{ width: `${Math.max(1, String(s.minutes).length)}ch` }} aria-label={`Длительность этапа ${i + 1}, минут`} onChange={e => setStage(s.id, { minutes: clampMinutes(e.target.value) })} />мин</label>
+        ? <label className="inline-flex items-baseline gap-1"><input inputMode="numeric" data-field={stageField(s.id, 'durationMinutes')} value={String(s.minutes)} style={{ width: `${Math.max(1, String(s.minutes).length)}ch` }} aria-label={`Длительность этапа ${i + 1}, минут`} onChange={e => setStage(s.id, { minutes: clampMinutes(e.target.value) })} />мин</label>
         : <>{s.minutes} мин</>}</div>
       <div className="ds-step-content">
         <div className="flex flex-col gap-2">
-          <div className="ds-step-title flex pr-10"><span className="mr-1 shrink-0">Этап {i + 1}.</span>{edit ? <Editable as="h3" label={`Название этапа ${i + 1}`} singleLine value={s.title} onChange={v => setStage(s.id, { title: v })} className="min-w-0 flex-1" /> : <h3 className="min-w-0 flex-1">{s.title}</h3>}</div>
-          {(edit || plainText(s.goal)) && <div className="ds-step-goal"><span>Цель этапа: </span>{edit ? <Editable as="span" label={`Цель этапа ${i + 1}`} placeholder="Укажите цель этапа" value={s.goal} onChange={v => setStage(s.id, { goal: v })} className="result-rich rich-inline" /> : <RichView html={s.goal} className="rich-inline inline" />}</div>}
+          <div className="ds-step-title flex pr-10"><span className="mr-1 shrink-0">Этап {i + 1}.</span>{edit ? <Editable as="h3" field={stageField(s.id, 'title')} label={`Название этапа ${i + 1}`} singleLine value={s.title} onChange={v => setStage(s.id, { title: v })} className="min-w-0 flex-1" /> : <h3 className="min-w-0 flex-1">{s.title}</h3>}</div>
+          {(edit || plainText(s.goal)) && <div className="ds-step-goal"><span>Цель этапа: </span>{edit ? <Editable as="span" field={stageField(s.id, 'goal')} label={`Цель этапа ${i + 1}`} placeholder="Укажите цель этапа" value={s.goal} onChange={v => setStage(s.id, { goal: v })} className="result-rich rich-inline" /> : <RichView html={s.goal} className="rich-inline inline" />}</div>}
         </div>
-        <div className="ds-group"><h4 className="ds-group-label">Действия учителя</h4>{edit ? <Editable label={`Сценарий этапа ${i + 1}`} value={s.scenario} onChange={v => setStage(s.id, { scenario: v })} className="result-rich ds-text" /> : <RichView html={s.scenario} className="ds-text" />}</div>
+        <div className="ds-group"><h4 className="ds-group-label">Действия учителя</h4>{edit ? <Editable field={stageField(s.id, 'teacherActivity')} label={`Сценарий этапа ${i + 1}`} value={s.scenario} onChange={v => setStage(s.id, { scenario: v })} className="result-rich ds-text" /> : <RichView html={s.scenario} className="ds-text" />}</div>
         {extra(s, i)}
-        {i === plan.stages.length - 1 && plainText(plan.homework) && <div id="block-homework" className="ds-group"><h4 className="ds-group-label">{plan.labels.homework}</h4>{edit ? <Editable label="Домашнее задание" value={plan.homework} onChange={v => update?.(p => ({ ...p, homework: v }))} className="result-rich ds-text" /> : <RichView html={plan.homework} className="ds-text" />}</div>}
+        {i === plan.stages.length - 1 && plainText(plan.homework) && <div id="block-homework" className="ds-group"><h4 className="ds-group-label">{plan.labels.homework}</h4>{edit ? <Editable field={stageField(s.id, 'teacherActivity')} label="Домашнее задание" value={plan.homework} onChange={v => update?.(p => ({ ...p, homework: v }))} className="result-rich ds-text" /> : <RichView html={plan.homework} className="ds-text" />}</div>}
       </div>
       {edit && <>
         <span draggable role="button" tabIndex={-1} aria-label={`Перетащить этап ${i + 1}`} className="ds-step-drag" onDragStart={e => { setDrag(s.id); e.dataTransfer.effectAllowed = 'move'; const li = (e.currentTarget as HTMLElement).closest('li'); if (li) e.dataTransfer.setDragImage(li, 20, 20); }} onDragEnd={() => { setDrag(undefined); setOver(undefined); }}><GripVertical size={20} aria-hidden /></span>

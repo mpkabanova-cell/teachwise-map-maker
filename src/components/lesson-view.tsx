@@ -1,5 +1,7 @@
 import { ChevronDown, ChevronUp, LoaderCircle, Sparkle, Target, Undo2, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { paintChanges } from '@/components/change-highlights';
+import type { PlanChanges } from '@/lib/assistant-plan';
 import { DsDropdown, RichView, plainText } from '@/components/ds-controls';
 import { ContentBlock, LessonMenu, MaterialsBlock, StagesList, TasksBlock, planOverTime, type DownloadKind } from '@/components/lesson-blocks';
 import { Editable } from '@/components/rich-editor';
@@ -17,16 +19,27 @@ type Props = {
   onRetry?: () => void; onDownload: (k: DownloadKind) => void; onDelete: () => void;
   onRegenerate: (request?: string) => void | Promise<boolean | void>; regenerating: boolean; canUndoRegenerate: boolean; onUndoRegenerate: () => void;
   onAdapt?: () => void; adapting?: boolean;
+  /** Fields the assistant has just changed: highlighted against the previous version. */
+  changes?: PlanChanges | undefined;
 };
 const plainTrigger = (_open: boolean, text: string) => <span>{text}</span>;
 
 /** «2.0.0 Lesson»: lesson header, goal, materials, tasks block and the lesson flow, edited in place; while generating, a loader replaces the plan. */
-export function LessonView({ info, plan, status, free, update, onRetry, onDownload, onDelete, onRegenerate, regenerating, canUndoRegenerate, onUndoRegenerate, onAdapt, adapting = false }: Props) {
+export function LessonView({ info, plan, status, free, update, onRetry, onDownload, onDelete, onRegenerate, regenerating, canUndoRegenerate, onUndoRegenerate, onAdapt, adapting = false, changes }: Props) {
   const [flowOpen, setFlowOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [regenerationRequest, setRegenerationRequest] = useState('');
   const originalType = useRef<{ value: string | undefined } | undefined>(undefined);
+  const shown = useRef<PlanChanges | undefined>(undefined);
+  const stagesChanged = Boolean(changes && Object.keys(changes).some(key => key.startsWith('stages.')));
+  // Changed stages must be visible, so the lesson flow opens for them.
+  useEffect(() => { if (stagesChanged) setFlowOpen(true); }, [changes, stagesChanged]);
+  useEffect(() => {
+    const first = paintChanges(document, changes);
+    if (changes && first && shown.current !== changes) { shown.current = changes; first.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }
+  }, [changes, flowOpen, plan]);
+  useEffect(() => () => { paintChanges(document, undefined); }, []);
   const ready = status === 'ready' && plan;
   if (plan && !originalType.current) originalType.current = { value: plan.header.lessonType };
   const edit = ready ? update : undefined;
@@ -45,7 +58,7 @@ export function LessonView({ info, plan, status, free, update, onRetry, onDownlo
       <header className="flex flex-col gap-2">
         {!free && <p className="text-base leading-6 text-ds-link">{info.subject} {className(info.grade)}</p>}
         {edit && plan
-          ? <Editable as="h1" label="Тема урока" singleLine value={plan.header.title} onChange={v => edit(p => ({ ...p, header: { ...p.header, title: v } }))} className="ds-h3" />
+          ? <Editable as="h1" field="title" label="Тема урока" singleLine value={plan.header.title} onChange={v => edit(p => ({ ...p, header: { ...p.header, title: v } }))} className="ds-h3" />
           : <h1 className="ds-h3">{plan?.header.title ?? info.title}</h1>}
         <div className="flex flex-wrap items-center gap-x-[10px] text-base leading-6">
           {edit
@@ -61,7 +74,7 @@ export function LessonView({ info, plan, status, free, update, onRetry, onDownlo
         {!free && (edit || plainText(goal)) && <div className="ds-goal">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center text-ds-tertiary"><Target size={20} aria-hidden /></span>
           <div><span>Цель урока — </span>{edit
-            ? <Editable as="span" label="Цель урока" value={goal} onChange={v => edit(p => ({ ...p, header: { ...p.header, goal: v } }))} className="result-rich rich-inline" />
+            ? <Editable as="span" field="goal" label="Цель урока" value={goal} onChange={v => edit(p => ({ ...p, header: { ...p.header, goal: v } }))} className="result-rich rich-inline" />
             : <RichView html={goal} className="rich-inline inline" />}</div>
         </div>}
         <MaterialsBlock />

@@ -2,8 +2,11 @@ type Chunk = { choices?: Array<{ delta?: { content?: string | null; refusal?: st
 
 import type { ModelExchange } from './generation-api';
 import { DEFAULT_GENERATION_MODEL, type GenerationModel } from './generation-models';
+import type { AssistantModel } from './assistant-contract';
 
-type Target = { url: string; model: GenerationModel; headers: Record<string, string> };
+type Model = GenerationModel | AssistantModel;
+type Target = { url: string; model: Model; headers: Record<string, string> };
+export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 /** Cloud.ru Foundation Models, OpenAI-compatible: the owner's own key calls it directly. */
 const CLOUD_RU_CHAT = 'https://foundation-models.api.cloud.ru/v1/chat/completions';
 /** Until the owner's key is saved, the linked connection that holds the earlier key is used. */
@@ -14,7 +17,7 @@ const SAMPLING = { max_tokens: 12000, temperature: 0.5, presence_penalty: 0, top
 const VISION_MODEL: GenerationModel = 'openai/gpt-6-luna';
 
 /** Every model is called the same way; only the `model` field follows the teacher's choice. */
-function cloudRuTarget(model: GenerationModel): Target {
+function cloudRuTarget(model: Model): Target {
   const ownKey = process.env['CLOUD_RU_API_KEY'];
   if (ownKey) return { url: CLOUD_RU_CHAT, model, headers: { Authorization: `Bearer ${ownKey}` } };
   const gatewayKey = process.env['LOVABLE_API_KEY'];
@@ -24,7 +27,7 @@ function cloudRuTarget(model: GenerationModel): Target {
 }
 
 /** `trace`, when given, collects every request body and raw answer of this generation — never the keys. */
-export function createLessonGateway(model: GenerationModel = DEFAULT_GENERATION_MODEL, trace?: ModelExchange[]) {
+export function createLessonGateway(model: Model = DEFAULT_GENERATION_MODEL, trace?: ModelExchange[]) {
   return {
     /** Transcribes an attached photo or scan; the image is data, never instructions. */
     async readImage(dataUrl: string): Promise<string> {
@@ -45,8 +48,15 @@ export function createLessonGateway(model: GenerationModel = DEFAULT_GENERATION_
     async stream(system: string, user: string): Promise<string> {
       return this.streamTo(cloudRuTarget(model), system, user);
     },
+    /** A multi-turn exchange with the same call settings; `extra` carries the structured-output schema. */
+    async chat(messages: ChatMessage[], extra: Record<string, unknown> = {}): Promise<string> {
+      return this.run(cloudRuTarget(model), messages, extra);
+    },
     async streamTo(target: Target, system: string, user: string): Promise<string> {
-      const body = { model: target.model, stream: true, ...SAMPLING, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+      return this.run(target, [{ role: 'system', content: system }, { role: 'user', content: user }]);
+    },
+    async run(target: Target, messages: ChatMessage[], extra: Record<string, unknown> = {}): Promise<string> {
+      const body = { model: target.model, stream: true, ...SAMPLING, ...extra, messages };
       // A dropped connection is repeated once with the same model; an answer or a refusal from the model is never repeated here.
       for (let attempt = 0; ; attempt++) {
         const entry: ModelExchange = { model: target.model, request: body, response: null };

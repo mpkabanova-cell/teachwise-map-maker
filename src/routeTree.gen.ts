@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiAttachmentTextRouteImport } from './routes/api/attachment-text'
+import { Route as ApiLessonAssistantRouteImport } from './routes/api/lesson-assistant'
 import { Route as ApiLessonPlanRouteImport } from './routes/api/lesson-plan'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const ApiAttachmentTextRoute = ApiAttachmentTextRouteImport.update({
   path: '/api/attachment-text',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLessonAssistantRoute = ApiLessonAssistantRouteImport.update({
+  id: '/api/lesson-assistant',
+  path: '/api/lesson-assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLessonPlanRoute = ApiLessonPlanRouteImport.update({
   id: '/api/lesson-plan',
   path: '/api/lesson-plan',
@@ -32,30 +38,41 @@ const ApiLessonPlanRoute = ApiLessonPlanRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/attachment-text': typeof ApiAttachmentTextRoute
+  '/api/lesson-assistant': typeof ApiLessonAssistantRoute
   '/api/lesson-plan': typeof ApiLessonPlanRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/attachment-text': typeof ApiAttachmentTextRoute
+  '/api/lesson-assistant': typeof ApiLessonAssistantRoute
   '/api/lesson-plan': typeof ApiLessonPlanRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/attachment-text': typeof ApiAttachmentTextRoute
+  '/api/lesson-assistant': typeof ApiLessonAssistantRoute
   '/api/lesson-plan': typeof ApiLessonPlanRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/attachment-text' | '/api/lesson-plan'
+  fullPaths:
+    '/' | '/api/attachment-text' | '/api/lesson-assistant' | '/api/lesson-plan'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/attachment-text' | '/api/lesson-plan'
-  id: '__root__' | '/' | '/api/attachment-text' | '/api/lesson-plan'
+  to:
+    '/' | '/api/attachment-text' | '/api/lesson-assistant' | '/api/lesson-plan'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/attachment-text'
+    | '/api/lesson-assistant'
+    | '/api/lesson-plan'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiAttachmentTextRoute: typeof ApiAttachmentTextRoute
+  ApiLessonAssistantRoute: typeof ApiLessonAssistantRoute
   ApiLessonPlanRoute: typeof ApiLessonPlanRoute
 }
 
@@ -75,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAttachmentTextRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/lesson-assistant': {
+      id: '/api/lesson-assistant'
+      path: '/api/lesson-assistant'
+      fullPath: '/api/lesson-assistant'
+      preLoaderRoute: typeof ApiLessonAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/lesson-plan': {
       id: '/api/lesson-plan'
       path: '/api/lesson-plan'
@@ -88,6 +112,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiAttachmentTextRoute: ApiAttachmentTextRoute,
+  ApiLessonAssistantRoute: ApiLessonAssistantRoute,
   ApiLessonPlanRoute: ApiLessonPlanRoute,
 }
 export const routeTree = rootRouteImport

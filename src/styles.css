@@ -26,7 +26,7 @@
   --ds-text-default: #161a33; --ds-text-primary: #0c1126; --ds-text-secondary: #656c94; --ds-text-tertiary: #9399bd;
   --ds-brand: #503ae0; --ds-text-link: #1a49c9; --ds-text-positive: #0db56c; --ds-text-inverse: #ffffff;
   --ds-bg-primary: #f5f6ff; --ds-bg-secondary: #f0f2ff; --ds-bg-white: #ffffff; --ds-border-secondary: #e4e6f7;
-  --ds-bg-page: #ebedf0;
+  --ds-bg-page: #ebedf0; --ds-highlight: #ddd9fa;
   --ds-radius-small: 8px; --ds-radius-medium: 10px;
 
   --radius: 10px;
@@ -303,10 +303,36 @@
   .ds-tool:hover:not(:disabled) { background: var(--ds-bg-primary); }
   .ds-tool:disabled { cursor: not-allowed; }
   .ds-tool-divider { width: 1px; height: 24px; margin: 0 2px; background: var(--ds-border-secondary); }
+  /* ИИ-помощник */
+  button.ds-nav-item { cursor: pointer; }
+  button.ds-nav-item:disabled { cursor: not-allowed; }
+  button.ds-nav-item[aria-pressed="true"] { background: var(--ds-bg-white); }
+  .ds-layout[data-assistant] { grid-template-columns: minmax(0, 1fr) 480px; }
+  .ds-layout[data-assistant] > .ds-sidebar { display: none; }
+  .ds-assistant { position: sticky; top: 16px; display: flex; flex-direction: column; min-width: 0; height: calc(100vh - 88px); border-radius: 20px; background: var(--ds-bg-white); overflow: hidden; }
+  .ds-assistant-head { display: flex; flex-shrink: 0; align-items: center; gap: 8px; height: 72px; padding: 0 24px; border-bottom: 1px solid var(--ds-border-secondary); color: var(--ds-text-default); }
+  .ds-assistant-log { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 16px; overflow-y: auto; padding: 24px 24px 16px; }
+  .ds-assistant-title { max-width: 320px; font-size: 18px; line-height: 28px; font-weight: 500; color: var(--ds-text-default); }
+  .ds-suggest { display: flex; width: 100%; align-items: flex-start; gap: 8px; padding: 8px 0; text-align: left; font-size: 16px; line-height: 24px; color: var(--ds-text-default); }
+  .ds-suggest svg { margin-top: 2px; }
+  .ds-suggest:hover { color: var(--ds-brand); }
+  .ds-msg-user { display: flex; flex-direction: column; gap: 8px; align-self: flex-end; max-width: 88%; padding: 12px 16px; border-radius: 16px; background: var(--ds-bg-secondary); font-size: 16px; line-height: 24px; color: var(--ds-text-default); overflow-wrap: anywhere; }
+  .ds-msg-quote { padding-left: 12px; border-left: 2px solid var(--ds-brand); font-size: 14px; line-height: 20px; color: var(--ds-text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ds-msg-ai { overflow-wrap: anywhere; }
+  .ds-assistant-input { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 112px; padding: 16px; border-radius: 16px; background: var(--ds-bg-secondary); }
+  .ds-assistant-input:focus-within { box-shadow: inset 0 0 0 2px var(--ds-brand); }
+  .ds-assistant-input textarea { display: block; width: 100%; min-height: 48px; max-height: 168px; flex: 1; resize: none; padding-right: 32px; border: 0; outline: none; background: transparent; field-sizing: content; font-size: 16px; line-height: 24px; color: var(--ds-text-default); }
+  .ds-assistant-input textarea::placeholder { color: var(--ds-text-tertiary); }
+  .ds-assistant-send { position: absolute; right: 16px; bottom: 16px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--ds-brand); }
+  .ds-assistant-send:disabled { color: var(--ds-text-tertiary); cursor: not-allowed; }
+  [data-changed] { border-radius: 4px; background: var(--ds-highlight); }
 }
+/* What the assistant changed against the previous version of the plan. */
+::highlight(plan-change) { background-color: var(--ds-highlight); }
 @media (min-width: 1440px) { .ds-header-menu { display: flex; } }
 @media (max-width: 1024px) {
-  .ds-layout { grid-template-columns: minmax(0, 1fr); padding: 0 12px 16px; }
+  .ds-layout, .ds-layout[data-assistant] { grid-template-columns: minmax(0, 1fr); padding: 0 12px 16px; }
+  .ds-assistant { position: fixed; inset: 0; z-index: 40; height: auto; border-radius: 0; }
   .ds-sidebar { position: static; height: auto; max-height: 60vh; }
   .ds-header { padding: 16px 12px; }
   .ds-lesson-actions { position: static; justify-content: flex-end; padding: 16px 16px 0; }

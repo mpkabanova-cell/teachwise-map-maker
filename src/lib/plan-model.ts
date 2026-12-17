@@ -83,7 +83,7 @@ const stripTitle = (text: string, title: string) => (text ?? '').replace(new Reg
 const tableRows = (text: string) => (text ?? '').split('\n').filter(l => /^\s*\|/.test(l))
   .map(l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim()))
   .filter(r => r.length >= 2 && !r.every(c => /^:?-{2,}:?$/.test(c)));
-const listHtml = (items: string[]) => items.length ? `<ul>${items.map(i => `<li>${mdToRich(i).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>` : '';
+export const listHtml = (items: string[]) => items.length ? `<ul>${items.map(i => `<li>${mdToRich(i).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>` : '';
 const splitItems = (text: string) => text.split(/;(?![^\\]*\\\))/).map(s => s.trim()).filter(Boolean);
 
 /** Converts the generated (or older stored) Markdown Plan into the editor model, keeping tasks, formulas and examples. */

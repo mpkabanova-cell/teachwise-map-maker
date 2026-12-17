@@ -4,7 +4,7 @@ import { createLessonGateway } from './lesson-gateway.server';
 import { beforeEach } from 'vitest';
 
 const CLOUD_RU = 'https://connector-gateway.lovable.dev/udc_cloud_ru_foundation_models/chat/completions';
-beforeEach(() => { vi.stubEnv('LOVABLE_API_KEY', 'secret-gateway'); vi.stubEnv('UDC_CLOUD_RU_FOUNDATION_MODELS_API_KEY', 'secret-connection'); });
+beforeEach(() => { vi.stubEnv('CLOUD_RU_API_KEY', ''); vi.stubEnv('LOVABLE_API_KEY', 'secret-gateway'); vi.stubEnv('UDC_CLOUD_RU_FOUNDATION_MODELS_API_KEY', 'secret-connection'); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const streamed = (text: string) => new Response(`data: {"choices":[{"delta":{"content":${JSON.stringify(text)}}}]}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });

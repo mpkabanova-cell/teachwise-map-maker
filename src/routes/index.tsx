@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Braces, ChevronDown, Infinity as InfinityIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { AssistantPanel, type ChatEntry } from '@/components/assistant-panel';
 import { CreateLessonDialog, type CreateLessonInitial, type CreateLessonRequest } from '@/components/create-lesson-dialog';
 import { plainText } from '@/components/ds-controls';
 import type { DownloadKind } from '@/components/lesson-blocks';
@@ -14,7 +15,9 @@ import { techCardWordFile } from '@/components/tech-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { useLessons } from '@/hooks/use-lessons';
-import { requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
+import { ASSISTANT_HISTORY_LIMIT } from '@/lib/assistant-contract';
+import { applyAssistantPlan, buildSelection, editorToAssistantPlan, type PlanChanges, type PlanFragment } from '@/lib/assistant-plan';
+import { requestAssistant, requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
 import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
 import { DEFAULT_DURATION, stagesByType } from '@/lib/lesson-plan';
 import { DEFAULT_GENERATION_MODEL } from '@/lib/generation-models';
@@ -76,6 +79,12 @@ function Index() {
   const [previousStages, setPreviousStages] = useState<EditorPlan['stages']>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  /** Dialogues with the assistant, one per lesson, for this visit. */
+  const [chats, setChats] = useState<Record<string, ChatEntry[]>>({});
+  const [fragments, setFragments] = useState<PlanFragment[]>([]);
+  const [assistantBusy, setAssistantBusy] = useState<string>();
+  const [changes, setChanges] = useState<PlanChanges>();
   const [draftTick, setDraftTick] = useState(0);
   const autosave = useMemo(() => createAutosave(s => { if (s === 'error') toast.error('Не удалось сохранить изменения. Правки на странице не потеряны.'); if (s === 'saved') setDraftTick(t => t + 1); }), []);
   const activeId = useRef<string | undefined>(undefined);
@@ -107,7 +116,7 @@ function Index() {
   }
   function show(id: string, info: LessonInfo, free: boolean) {
     autosave.flush();
-    activeId.current = id; setActive({ id, info, free }); setPreviousStages(undefined);
+    activeId.current = id; setActive({ id, info, free }); setPreviousStages(undefined); setChanges(undefined); setFragments([]);
     const d = loadDraft(id); setPlan(d ?? undefined);
     setCur({ subject: info.subject, grade: info.grade });
   }
@@ -212,6 +221,36 @@ function Index() {
     } catch (e) { console.error(e); toast.error('Не удалось перегенерировать ход урока. Текущая версия сохранена — можно продолжать работу.'); return false; }
     finally { setRegenerating(false); }
   }
+  /** One turn with the assistant: the whole current plan goes in; an edited plan comes back whole and only its changed fields are replaced. */
+  async function askAssistant(text: string): Promise<boolean> {
+    const p = planRef.current; if (!p || assistantBusy) return false;
+    const id = p.id; const quotes = fragments;
+    const sent = editorToAssistantPlan(current());
+    const earlier = chats[id] ?? [];
+    const entry: ChatEntry = { role: 'user', content: text, ...(quotes.length ? { quotes: quotes.map(f => f.text) } : {}) };
+    setChats(c => ({ ...c, [id]: [...earlier, entry] })); setFragments([]); setChanges(undefined); setAssistantBusy(id);
+    try {
+      const notes = p.generationInput?.notes ?? p.freeInput?.notes;
+      const selection = buildSelection(quotes);
+      const history = earlier.slice(-(ASSISTANT_HISTORY_LIMIT - ASSISTANT_HISTORY_LIMIT % 2)).map(m => ({ role: m.role, content: (m.quotes?.length ? `Выделенные фрагменты плана:\n${m.quotes.map(q => `«${q}»`).join('\n')}\n\n${m.content}` : m.content).slice(0, 20000) }));
+      const result = await requestAssistant({ plan: sent, message: text, ...(history.length ? { history } : {}), ...(notes ? { notes } : {}), ...(selection ? { selection } : {}) }, trace => saveTrace(id, trace));
+      setChats(c => ({ ...c, [id]: [...(c[id] ?? []), { role: 'assistant', content: result.answer }] }));
+      if (result.plan) {
+        if (activeId.current === id && planRef.current) {
+          const applied = applyAssistantPlan(planRef.current, sent, result.plan);
+          update(() => applied.plan); setChanges(applied.changes);
+        } else { const draft = loadDraft(id); if (draft) saveDraft(applyAssistantPlan(draft, sent, result.plan).plan); }
+      }
+      return true;
+    } catch (e) {
+      console.error(e);
+      // A failed turn leaves no trace in the dialogue; the request returns to the field for another try.
+      setChats(c => ({ ...c, [id]: (c[id] ?? []).filter(m => m !== entry) }));
+      if (activeId.current === id) setFragments(quotes);
+      toast.error('Помощник не смог ответить. Запрос остался в поле — попробуйте ещё раз.');
+      return false;
+    } finally { setAssistantBusy(undefined); }
+  }
   async function adapt() {
     const p = planRef.current; if (!p || adapting) return;
     setAdapting(true);
@@ -241,17 +280,21 @@ function Index() {
   }
 
   const status: 'loading' | 'error' | 'ready' = active && generating.has(active.id) ? 'loading' : plan ? 'ready' : 'error';
+  const assistantShown = assistantOpen && status === 'ready' && Boolean(active);
+  const toggleAssistant = () => setAssistantOpen(o => !o);
   const deleteDialog = <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Удалить урок?</AlertDialogTitle><AlertDialogDescription>План урока и все правки будут удалены без возможности восстановления.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Отменить</AlertDialogCancel><AlertDialogAction onClick={doDelete} className="bg-[#fa3448] hover:bg-[#fa3448]/90">Удалить</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
 
   const nav: Array<[string, boolean]> = [['Уроки', true], ['Материалы', false], ['Анализ результатов', true], ['Аналитика', true], ['Обучение и вебинары', false], ['Тестовые сервисы', false], ['Администрирование', false]];
-  return <div className="ds-page"><Toaster position="top-center" /><FormatToolbar />
+  return <div className="ds-page"><Toaster position="top-center" /><FormatToolbar onAskAssistant={status === 'ready' ? selected => { setFragments(f => [...f, ...selected].slice(0, 20)); setAssistantOpen(true); } : undefined} />
     <header className="ds-header">
       <img src={logo.url} alt="Ассистент преподавателя" width={144} height={46} className="h-[46px] w-auto shrink-0 -mt-[3px]" />
       <nav className="ds-header-menu" aria-label="Разделы">
-        <span className="ds-nav-item" title="Скоро" aria-disabled="true"><img src={aiOrb.url} alt="" width={20} height={20} />ИИ-помощник</span>
+        <button type="button" className="ds-nav-item" disabled={status !== 'ready'} title={status === 'ready' ? undefined : 'Откройте готовый урок'} aria-pressed={assistantShown} onClick={toggleAssistant}><img src={aiOrb.url} alt="" width={20} height={20} />ИИ-помощник</button>
         {nav.map(([n, more]) => <span key={n} className="ds-nav-item" title={n === 'Уроки' ? undefined : 'Скоро'} aria-disabled={n === 'Уроки' ? undefined : 'true'} aria-current={n === 'Уроки' ? 'page' : undefined}>{n}{more && <ChevronDown size={16} aria-hidden />}</span>)}
       </nav>
       <div className="flex items-center gap-2">
+        {/* Below the width where the header menu fits, the same entry stays as its orb. */}
+        <button type="button" className="ds-nav-item min-[1440px]:hidden" aria-label="ИИ-помощник" disabled={status !== 'ready'} title={status === 'ready' ? 'ИИ-помощник' : 'Откройте готовый урок'} aria-pressed={assistantShown} onClick={toggleAssistant}><img src={aiOrb.url} alt="" width={24} height={24} /></button>
         <span className="ds-nav-item text-ds-brand" title="Скоро" aria-disabled="true"><InfinityIcon size={20} aria-hidden /></span>
         <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-white" title="Скоро" aria-disabled="true"><Bell size={20} aria-hidden /></span>
         <DropdownMenu modal={false}>
@@ -262,15 +305,16 @@ function Index() {
         </DropdownMenu>
       </div>
     </header>
-    <div className="ds-layout">
+    <div className="ds-layout" data-assistant={assistantShown ? '' : undefined}>
       <LessonSidebar store={store} subject={cur.subject} grade={cur.grade} onGrade={g => { const subs = store.lessons.filter(l => l.grade === g).map(l => l.subject); setCur({ grade: g, subject: subs.includes(cur.subject ?? '') ? cur.subject : subs[0] }); }} onSubject={s => setCur(c => ({ ...c, subject: s }))}
         selectedId={active?.id} isPrepared={isPrepared} planIdOf={planIdOf} onPickReference={pickReference} onPickMine={pickMine} onCreate={() => setDialog({ subject: cur.subject, grade: cur.grade })} />
       <div className="ds-preview">
         {active ? <LessonView key={`${active.id}-${editorKey}`} info={active.info} plan={plan} status={status} free={active.free} update={update} onRetry={retry} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)}
           onRegenerate={regenerateStages} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
-          onAdapt={() => void adapt()} adapting={adapting} />
+          onAdapt={() => void adapt()} adapting={adapting} changes={changes} />
           : <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><h1 className="ds-h3">Выберите урок</h1><p className="text-base leading-6 text-ds-secondary">Откройте урок в списке «Мои уроки» или создайте новый</p><button type="button" className="ds-btn ds-btn-brand min-w-[220px]" onClick={() => setDialog({ subject: cur.subject, grade: cur.grade })}>Создать урок</button></div>}
       </div>
+      {assistantShown && active && <AssistantPanel key={active.id} messages={chats[active.id] ?? []} busy={assistantBusy === active.id} fragments={fragments} onSend={askAssistant} onRemoveFragment={i => setFragments(f => f.filter((_, k) => k !== i))} onClose={() => setAssistantOpen(false)} />}
     </div>
     {dialog && <CreateLessonDialog initial={dialog} onCancel={() => setDialog(undefined)} onCreate={create} />}
     {deleteDialog}
