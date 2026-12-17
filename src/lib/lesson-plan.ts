@@ -55,7 +55,7 @@ export function stageSpecFor(type: string, total = DEFAULT_DURATION): StageSchem
   const spec = stagesByType[type];
   return spec && { names: [...spec.names], minutes: scaleStageMinutes(spec.minutes, total) };
 }
-export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION): string[] {
+export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, duration: number = DEFAULT_DURATION, flexibleStageMinutes = false): string[] {
   const errors: string[] = [];
   if (!p || !p.lesson) return ['Нет структуры плана'];
   if (p.lesson.number !== lesson.lessonNumber || p.lesson.title !== lesson.lessonTopic) errors.push('Номер или тема не совпадает со справочником');
@@ -77,7 +77,7 @@ export function validateLessonPlan(p: Plan, lesson: Lesson, free = false, durati
         if (!minutesValid) errors.push(`Неверная длительность этапа ${i + 1}`);
       } else {
         if (![schema!.names[i]!, ...STAGE_TITLE_ALTERNATIVES[schema!.names[i]!] ?? []].some(name => content.includes(`### ${i + 1}. ${name}`))) errors.push(`Неверное название этапа ${i + 1}`);
-        if (!minutesValid || stage.durationMinutes !== schema!.minutes[i]) errors.push(`Неверная длительность этапа ${i + 1}`);
+        if (!minutesValid || (!flexibleStageMinutes && stage.durationMinutes !== schema!.minutes[i])) errors.push(`Неверная длительность этапа ${i + 1}`);
       }
       if (!/^\*\*Цель этапа:\*\*\s*\S/m.test(content)) errors.push(`Нет цели этапа ${i + 1}`);
       if (!/^\*\*Деятельность учителя\*\*\s*\n\s*\S/m.test(content)) errors.push(`Нет деятельности учителя в этапе ${i + 1}`);

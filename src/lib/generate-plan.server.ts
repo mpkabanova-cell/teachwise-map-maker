@@ -1,12 +1,13 @@
 import { loadLessons, lessonPlanId, type Lesson } from './lesson-data';
 import { stagesByType, stageSpecFor, validateLessonPlan, DEFAULT_DURATION, type Plan } from './lesson-plan';
-import { COMBINED_LESSON_TYPE, lessonTypeLabel } from './lesson-types';
+import { COMBINED_LESSON_TYPE, lessonTypeLabel, lessonTypeKey } from './lesson-types';
 import { modelPlanToPlan, parseModelPlan, parseModelStages, type PlanJson, type PlanMeta } from './plan-contract';
 import { buildUserMessage, type LessonRequest } from './lesson-request.server';
 import { matchReference } from './reference-matcher';
 import { LESSON_PLAN_SYSTEM_PROMPT, METHODICAL_RULES } from './lesson-prompt.server';
 import type { ModelExchange } from './generation-api';
 import { DEFAULT_GENERATION_MODEL, type GenerationModel } from './generation-models';
+import { REGENERATION_SYSTEM_PROMPT } from './regeneration-prompt.server';
 import { createLessonGateway } from './lesson-gateway.server';
 import { buildLessonContext, checkAgainstContext, makeDigest, preloadLessonContext } from './lesson-context';
 import { loadDigests, saveDigest } from './lesson-digests.server';
@@ -29,7 +30,7 @@ async function generateByContract(system: string, input: LessonRequest, meta: Pl
   const gateway = createLessonGateway(model, trace);
   let correction = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await gateway.stream(system, buildUserMessage(input, correction, regeneration));
+    const raw = await gateway.stream(regeneration ? REGENERATION_SYSTEM_PROMPT : system, buildUserMessage(input, correction, regeneration));
     if (!raw) throw new Error('Пустой ответ генератора');
     let value: unknown;
     try { value = JSON.parse(cleanJson(raw)); }
@@ -44,8 +45,24 @@ async function generateByContract(system: string, input: LessonRequest, meta: Pl
   throw new Error('Не удалось проверить готовый план');
 }
 
+/** Regeneration is based exclusively on the current teacher-edited plan. */
+async function regenerateCurrent(current: PlanJson, request: string | undefined, model: GenerationModel, number: number, quarter = 0, week = 0, section = '', trace?: ModelExchange[]): Promise<Plan> {
+  const type = lessonTypeKey(lessonTypeLabel(current.lessonType)) ?? current.lessonType;
+  const meta: PlanMeta = { number, title: current.title, subject: current.subject, grade: current.grade, section, lessonType: type, durationMinutes: current.durationMinutes, quarter, week };
+  const pseudo = { lessonNumber: number, lessonTopic: current.title, lessonType: type, subject: current.subject, grade: current.grade, quarter, week } as Lesson;
+  const input: LessonRequest = { operation: 'adapt', topic: current.title, subject: current.subject, grade: current.grade, lessonType: current.lessonType, durationMinutes: current.durationMinutes, additionalPrompt: null, reference: null, courseProgram: null, basePlan: null, attachmentText: null, service: {} };
+  return generateByContract(REGENERATION_SYSTEM_PROMPT, input, meta,
+    candidate => validateLessonPlan(candidate, pseudo, true, current.durationMinutes, true), model,
+    { current, request: request?.trim() || null }, trace);
+}
+
 async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], duration: number, notes: string | undefined, model: GenerationModel, changes: CatalogChanges = {}, trace?: ModelExchange[]): Promise<Plan> {
   const { subject, grade } = lesson;
+  if (changes.regenerate && changes.basePlan) {
+    const plan = await regenerateCurrent(changes.basePlan, changes.regenerate.request, model, lesson.lessonNumber, lesson.quarter, lesson.week, lesson.unitTopic, trace);
+    await saveDigest(makeDigest(plan, lesson.lessonNumber), subject, grade);
+    return plan;
+  }
   // The reference type stays unless the teacher chose a different one of the seven types.
   const typeChanged = knownType(changes.lessonType) && lessonTypeLabel(changes.lessonType) !== lessonTypeLabel(lesson.lessonType);
   const type = typeChanged && changes.lessonType ? changes.lessonType : lesson.lessonType;
@@ -78,6 +95,7 @@ async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], dura
 }
 
 async function generateFreeByContract(input: FreeLessonInput, trace?: ModelExchange[]): Promise<Plan> {
+  if (input.regenerate && input.basePlan) return regenerateCurrent(input.basePlan, input.regenerate.request, input.model ?? DEFAULT_GENERATION_MODEL, 0, 0, 0, '', trace);
   const duration = input.durationMinutes ?? DEFAULT_DURATION;
   // The contract needs one of the seven types; a teacher's own topic defaults to «Изучение нового».
   const type = knownType(input.lessonType) ? input.lessonType : FREE_DEFAULT_TYPE;

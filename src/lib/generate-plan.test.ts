@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { getLessons, type Lesson } from './lesson-data';
 import { stageSpecFor } from './lesson-plan';
+import { REGENERATION_SYSTEM_PROMPT } from './regeneration-prompt.server';
 import { LESSON_PLAN_SYSTEM_PROMPT } from './lesson-prompt.server';
 import { buildSystemPrompt, generatePlan, generateFreePlan } from './generate-plan.server';
 import { ABSENT, ATTACHMENT_NOTE, REQUEST_LABELS } from './lesson-request.server';
@@ -160,12 +161,37 @@ it('regenerates only the lesson flow from the current plan and the teacher\'s re
   const result = await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { basePlan, regenerate: { request: 'Добавь работу в парах' } });
   // A full plan instead of the stages is sent back for correction.
   expect(stream).toHaveBeenCalledTimes(2);
-  const message = sent().message as string;
-  expect(message).toContain('Запрос учителя:\nДобавь работу в парах');
-  expect(message).toContain('"goal":"Цель учителя"');
-  expect(sent().basePlan).toBeNull();
+  expect(stream.mock.calls[0]?.[0]).toBe(REGENERATION_SYSTEM_PROMPT);
+  expect(JSON.parse(String(stream.mock.calls[0]?.[1]))).toEqual({ basePlan, additionalPrompt: 'Добавь работу в парах' });
+  expect(String(stream.mock.calls[1]?.[1])).toContain('Замечания проверки');
   expect(result.lessonStages).toHaveLength(8);
   expect(result.lessonStages[0]?.content).toContain('Новый сценарий.');
   expect(result.goal.content).toContain('Цель учителя');
   expect(result.keyConcepts.table).toContain('| понятие учителя | новое понятие учителя |');
+});
+
+ it('regenerates with the current plan type and duration, allowing redistributed positive minutes', async () => {
+  const spec = stageSpecFor('Контроль и оценивание результатов', 60)!;
+  const answer = contractAnswer(spec.names, spec.minutes);
+  const basePlan = { title: 'Тема учителя', subject: 'Математика', grade: '6 класс', lessonType: 'Контроль и оценивание', durationMinutes: 60, ...answer };
+  const stages = answer.stages.map((stage, i) => ({ ...stage, durationMinutes: stage.durationMinutes + (i === 0 ? 1 : i === 1 ? -1 : 0) }));
+  stream.mockResolvedValue(JSON.stringify({ stages }));
+  const result = await generatePlan(1, 'Математика', '6 класс', 45, 'Старые пожелания', 'GigaChat/GigaChat-4-708B-A41', { basePlan, regenerate: {} });
+  expect(stream).toHaveBeenCalledTimes(1);
+  expect(gateway).toHaveBeenCalledWith('GigaChat/GigaChat-4-708B-A41', undefined);
+  expect(JSON.parse(String(stream.mock.calls[0]?.[1]))).toEqual({ basePlan, additionalPrompt: 'Новый вариант без конкретных замечаний.' });
+  expect(result.lesson).toMatchObject({ title: 'Тема учителя', durationMinutes: 60, lessonType: 'Контроль и оценивание результатов' });
+  expect(result.lessonStages.map(stage => stage.durationMinutes)).toEqual(stages.map(stage => stage.durationMinutes));
+});
+
+it('uses the dedicated prompt for free-topic regeneration and corrects an invalid time total', async () => {
+  const spec = stageSpecFor('Изучение и освоение нового', 45)!;
+  const answer = contractAnswer(spec.names, spec.minutes);
+  const basePlan = { title: 'Фазы Луны', subject: 'Астрономия', grade: '10 класс', lessonType: 'Изучение нового', durationMinutes: 45, ...answer };
+  stream.mockResolvedValueOnce(JSON.stringify({ stages: answer.stages.map((stage, i) => ({ ...stage, durationMinutes: stage.durationMinutes + (i === 0 ? 1 : 0) })) })).mockResolvedValueOnce(JSON.stringify({ stages: answer.stages }));
+  const result = await generateFreePlan({ subject: 'Астрономия', grade: '10 класс', topic: 'Старая тема', basePlan, regenerate: { request: 'Больше самостоятельной работы' } });
+  expect(stream).toHaveBeenCalledTimes(2);
+  expect(stream.mock.calls[1]?.[0]).toBe(REGENERATION_SYSTEM_PROMPT);
+  expect(String(stream.mock.calls[1]?.[1])).toContain('Сумма времени этапов должна быть ровно 45 минут');
+  expect(result.lesson.title).toBe(basePlan.title);
 });
