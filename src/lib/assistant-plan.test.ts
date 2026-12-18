@@ -36,6 +36,21 @@ it('adds new stages, drops removed ones and reads $…$ formulas', () => {
   expect(changes['stages.stage-3.teacherActivity']).toBe('');
 });
 
+it('reverts only the assistant edit and preserves the teacher’s other changes', () => {
+  const before = editor();
+  const sent = editorToAssistantPlan(before);
+  const next = structuredClone(sent);
+  next.stages[1]!.teacherActivity = 'Организуйте работу в парах.';
+  next.objectives = [...sent.objectives, 'Организовать работу в парах'];
+  const proposed = applyAssistantPlan(before, sent, next).plan;
+  const withTeacherEdits = { ...proposed, header: { ...proposed.header, goal: 'Цель, уточнённая учителем' }, stages: proposed.stages.map((s, i) => i === 0 ? { ...s, students: 'Ответ учителя после генерации' } : s) };
+  const restored = applyAssistantPlan(withTeacherEdits, next, sent).plan;
+  expect(restored.stages[1]!.scenario).toBe(before.stages[1]!.scenario);
+  expect(restored.objectives).toBe(before.objectives);
+  expect(restored.header.goal).toBe('Цель, уточнённая учителем');
+  expect(restored.stages[0]!.students).toBe('Ответ учителя после генерации');
+});
+
 it('builds the selection in the plan’s own structure with stage ids', () => {
   expect(buildSelection([{ field: 'stages.stage-3.teacherActivity', text: 'В библиотеке 360 книг' }, { field: 'goal', text: 'Применять проценты' }, { field: 'objectives', text: 'Ввести' }]))
     .toEqual({ stages: [{ id: 'stage-3', teacherActivity: 'В библиотеке 360 книг' }], goal: 'Применять проценты', objectives: ['Ввести'] });

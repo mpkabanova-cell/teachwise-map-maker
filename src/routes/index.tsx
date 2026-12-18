@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Braces, ChevronDown, Infinity as InfinityIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { AssistantPanel, type ChatEntry } from '@/components/assistant-panel';
+import { AssistantPanel, AssistantReviewBar, type AssistantRating, type ChatEntry } from '@/components/assistant-panel';
 import { CreateLessonDialog, type CreateLessonInitial, type CreateLessonRequest } from '@/components/create-lesson-dialog';
 import { plainText } from '@/components/ds-controls';
 import type { DownloadKind } from '@/components/lesson-blocks';
@@ -15,7 +15,7 @@ import { techCardWordFile } from '@/components/tech-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { useLessons } from '@/hooks/use-lessons';
-import { ASSISTANT_HISTORY_LIMIT } from '@/lib/assistant-contract';
+import { ASSISTANT_HISTORY_LIMIT, type AssistantPlan } from '@/lib/assistant-contract';
 import { applyAssistantPlan, buildSelection, editorToAssistantPlan, type PlanChanges, type PlanFragment } from '@/lib/assistant-plan';
 import { requestAssistant, requestLessonPlan, type GenerationInput } from '@/lib/generation-api';
 import { findLesson, lessonDisplayTitle, lessonPlanId, type Lesson } from '@/lib/lesson-data';
@@ -43,6 +43,7 @@ export const Route = createFileRoute('/')({
 });
 
 type Active = { id: string; info: LessonInfo; free: boolean };
+type AssistantReview = { before: AssistantPlan; proposed: AssistantPlan; changes: PlanChanges; rating?: AssistantRating };
 
 function download(name: string, content: string | Blob, type = '') {
   const url = URL.createObjectURL(typeof content === 'string' ? new Blob([content], { type }) : content);
@@ -84,7 +85,7 @@ function Index() {
   const [chats, setChats] = useState<Record<string, ChatEntry[]>>({});
   const [fragments, setFragments] = useState<PlanFragment[]>([]);
   const [assistantBusy, setAssistantBusy] = useState<string>();
-  const [changes, setChanges] = useState<PlanChanges>();
+  const [reviews, setReviews] = useState<Record<string, AssistantReview>>({});
   const [draftTick, setDraftTick] = useState(0);
   const autosave = useMemo(() => createAutosave(s => { if (s === 'error') toast.error('Не удалось сохранить изменения. Правки на странице не потеряны.'); if (s === 'saved') setDraftTick(t => t + 1); }), []);
   const activeId = useRef<string | undefined>(undefined);
@@ -93,6 +94,10 @@ function Index() {
 
   const commitStore = useCallback((fn: (s: MyLessonsStore) => MyLessonsStore) => setStore(s => { const next = fn(s); saveMyLessons(next); return next; }), []);
   const setPlan = (next: EditorPlan | undefined) => { planRef.current = next; setPlanState(next); };
+  const clearReview = (id: string) => setReviews(all => {
+    if (!all[id]) return all;
+    const next = { ...all }; delete next[id]; return next;
+  });
 
   useEffect(() => {
     // Register drafts made before «Мои уроки» existed, then open the last class.
@@ -116,7 +121,7 @@ function Index() {
   }
   function show(id: string, info: LessonInfo, free: boolean) {
     autosave.flush();
-    activeId.current = id; setActive({ id, info, free }); setPreviousStages(undefined); setChanges(undefined); setFragments([]);
+    activeId.current = id; setActive({ id, info, free }); setPreviousStages(undefined); setFragments([]);
     const d = loadDraft(id); setPlan(d ?? undefined);
     setCur({ subject: info.subject, grade: info.grade });
   }
@@ -126,6 +131,7 @@ function Index() {
     setGenerating(g => new Set(g).add(id)); setFailed(f => { const n = new Set(f); n.delete(id); return n; });
     try {
       const result = await ask(id, request);
+      clearReview(id);
       // The base plan is a one-off snapshot for this request; drafts keep only the parameters.
       const { basePlan: _basePlan, attachmentText: _attachmentText, ...stored } = request as GenerationInput & { basePlan?: unknown };
       const fresh: EditorPlan = { ...planToEditor(result), id, generationInput: stored as GenerationInput, ...('topic' in stored ? { freeInput: stored, lessonNumber: 0 } : {}) };
@@ -197,7 +203,7 @@ function Index() {
   }
   function doDelete() {
     if (!active) return;
-    deleteDraft(active.id); commitStore(s => removeLesson(s, active.id));
+    deleteDraft(active.id); commitStore(s => removeLesson(s, active.id)); clearReview(active.id);
     activeId.current = undefined; setActive(undefined); setPlan(undefined); setConfirmDelete(false);
     toast.success('Урок удалён');
   }
@@ -214,7 +220,7 @@ function Index() {
       // Only «Ход урока» is regenerated from the teacher's current plan.
       const result = await ask(p.id, { ...input, basePlan: editorToPlanJson(current()), regenerate: request ? { request } : {} });
       const fresh = planToEditor(result);
-      setPreviousStages(planRef.current?.stages);
+      setPreviousStages(planRef.current?.stages); clearReview(p.id);
       update(x => ({ ...x, stages: fresh.stages, generationInput: input, ...(x.freeInput && 'topic' in input ? { freeInput: input } : {}), source: x.source ? { ...x.source, lessonStages: result.lessonStages, lesson: { ...x.source.lesson, durationMinutes: result.lesson.durationMinutes } } : result }));
       toast.success('Ход урока обновлён. Остальные блоки не изменились.');
       return true;
@@ -228,7 +234,7 @@ function Index() {
     const sent = editorToAssistantPlan(current());
     const earlier = chats[id] ?? [];
     const entry: ChatEntry = { role: 'user', content: text, ...(quotes.length ? { quotes: quotes.map(f => f.text) } : {}) };
-    setChats(c => ({ ...c, [id]: [...earlier, entry] })); setFragments([]); setChanges(undefined); setAssistantBusy(id);
+    setChats(c => ({ ...c, [id]: [...earlier, entry] })); setFragments([]); setAssistantBusy(id);
     try {
       const notes = p.generationInput?.notes ?? p.freeInput?.notes;
       const selection = buildSelection(quotes);
@@ -236,10 +242,19 @@ function Index() {
       const result = await requestAssistant({ plan: sent, message: text, ...(history.length ? { history } : {}), ...(notes ? { notes } : {}), ...(selection ? { selection } : {}) }, trace => saveTrace(id, trace));
       setChats(c => ({ ...c, [id]: [...(c[id] ?? []), { role: 'assistant', content: result.answer }] }));
       if (result.plan) {
+        const proposed = result.plan;
         if (activeId.current === id && planRef.current) {
-          const applied = applyAssistantPlan(planRef.current, sent, result.plan);
-          update(() => applied.plan); setChanges(applied.changes);
-        } else { const draft = loadDraft(id); if (draft) saveDraft(applyAssistantPlan(draft, sent, result.plan).plan); }
+          const applied = applyAssistantPlan(planRef.current, sent, proposed);
+          update(() => applied.plan);
+          setReviews(all => ({ ...all, [id]: { before: sent, proposed, changes: applied.changes } }));
+        } else {
+          const draft = loadDraft(id);
+          if (draft) {
+            const applied = applyAssistantPlan(draft, sent, proposed);
+            saveDraft(applied.plan);
+            setReviews(all => ({ ...all, [id]: { before: sent, proposed, changes: applied.changes } }));
+          }
+        }
       }
       return true;
     } catch (e) {
@@ -250,6 +265,20 @@ function Index() {
       toast.error('Помощник не смог ответить. Запрос остался в поле — попробуйте ещё раз.');
       return false;
     } finally { setAssistantBusy(undefined); }
+  }
+  function acceptAssistant() { if (active) clearReview(active.id); }
+  function rateAssistant(rating: AssistantRating) {
+    if (!active) return;
+    const id = active.id;
+    setReviews(all => all[id] ? { ...all, [id]: { ...all[id], rating } } : all);
+  }
+  function cancelAssistant() {
+    if (!active || !planRef.current) return;
+    const review = reviews[active.id]; if (!review) return;
+    // Reverse only the assistant's last edit; unrelated text typed by the teacher stays intact.
+    const restored = applyAssistantPlan(current(), review.proposed, review.before).plan;
+    update(() => restored); clearReview(active.id);
+    toast.success('Изменения помощника отменены');
   }
   async function adapt() {
     const p = planRef.current; if (!p || adapting) return;
@@ -264,7 +293,7 @@ function Index() {
         const input: GenerationInput = { subject: p.header.subject, grade: p.header.grade, lessonNumber: p.lessonNumber, model, lessonType: key, ...(notes ? { notes } : {}), durationMinutes: p.header.durationMinutes };
         const fresh = planToEditor(await ask(p.id, { ...input, basePlan: editorToPlanJson(current()) }));
         update(x => ({ ...fresh, id: x.id, generationInput: input, header: { ...fresh.header, title: x.header.title } }));
-        setEditorKey(k => k + 1);
+        clearReview(p.id); setEditorKey(k => k + 1);
         toast.success('Урок адаптирован под новый тип');
         return;
       }
@@ -273,7 +302,7 @@ function Index() {
       const input = { subject: p.header.subject, grade: p.header.grade, topic: plainText(p.header.title), model, ...type, ...(goal ? { goal } : {}), durationMinutes: p.header.durationMinutes };
       const fresh = planToEditor(await ask(p.id, input));
       update(x => ({ ...fresh, id: x.id, generationInput: input, lessonNumber: x.lessonNumber, freeInput: input, header: { ...fresh.header, title: x.header.title, subject: x.header.subject, grade: x.header.grade, lessonType: x.header.lessonType, durationMinutes: x.header.durationMinutes } }));
-      setEditorKey(k => k + 1);
+      clearReview(p.id); setEditorKey(k => k + 1);
       toast.success('Урок адаптирован под новый тип');
     } catch (e) { console.error(e); toast.error('Не удалось адаптировать урок. Текущая версия сохранена.'); }
     finally { setAdapting(false); }
@@ -281,6 +310,7 @@ function Index() {
 
   const status: 'loading' | 'error' | 'ready' = active && generating.has(active.id) ? 'loading' : plan ? 'ready' : 'error';
   const assistantShown = assistantOpen && status === 'ready' && Boolean(active);
+  const review = active ? reviews[active.id] : undefined;
   const toggleAssistant = () => setAssistantOpen(o => !o);
   const deleteDialog = <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Удалить урок?</AlertDialogTitle><AlertDialogDescription>План урока и все правки будут удалены без возможности восстановления.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Отменить</AlertDialogCancel><AlertDialogAction onClick={doDelete} className="bg-[#fa3448] hover:bg-[#fa3448]/90">Удалить</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
 
@@ -311,10 +341,11 @@ function Index() {
       <div className="ds-preview">
         {active ? <LessonView key={`${active.id}-${editorKey}`} info={active.info} plan={plan} status={status} free={active.free} update={update} onRetry={retry} onDownload={k => void onDownload(k)} onDelete={() => setConfirmDelete(true)}
           onRegenerate={regenerateStages} regenerating={regenerating} canUndoRegenerate={Boolean(previousStages)} onUndoRegenerate={() => { const prev = previousStages; if (prev) { update(p => ({ ...p, stages: prev })); setPreviousStages(undefined); } }}
-          onAdapt={() => void adapt()} adapting={adapting} changes={changes} />
+          onAdapt={() => void adapt()} adapting={adapting} changes={review?.changes} />
           : <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><h1 className="ds-h3">Выберите урок</h1><p className="text-base leading-6 text-ds-secondary">Откройте урок в списке «Мои уроки» или создайте новый</p><button type="button" className="ds-btn ds-btn-brand min-w-[220px]" onClick={() => setDialog({ subject: cur.subject, grade: cur.grade })}>Создать урок</button></div>}
       </div>
       {assistantShown && active && <AssistantPanel key={active.id} messages={chats[active.id] ?? []} busy={assistantBusy === active.id} fragments={fragments} onSend={askAssistant} onRemoveFragment={i => setFragments(f => f.filter((_, k) => k !== i))} onClose={() => setAssistantOpen(false)} />}
+      {assistantShown && review && <AssistantReviewBar rating={review.rating} onRate={rateAssistant} onCancel={cancelAssistant} onAccept={acceptAssistant} />}
     </div>
     {dialog && <CreateLessonDialog initial={dialog} onCancel={() => setDialog(undefined)} onCreate={create} />}
     {deleteDialog}

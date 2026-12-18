@@ -1,4 +1,4 @@
-import { ArrowUp, CornerDownRight, LoaderCircle, X } from 'lucide-react';
+import { ArrowUp, Check, CornerDownRight, LoaderCircle, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import aiOrb from '@/assets/ai-orb.webp.asset.json';
 import { RichView } from '@/components/ds-controls';
@@ -66,4 +66,27 @@ export function AssistantPanel({ messages, busy, fragments, onSend, onRemoveFrag
       <p className="text-center text-sm leading-5 text-ds-tertiary">ИИ-помощник может допускать ошибки</p>
     </form>
   </aside>;
+}
+
+export type AssistantRating = 'up' | 'down';
+type ReviewProps = {
+  rating?: AssistantRating | undefined;
+  onRate: (rating: AssistantRating) => void;
+  onCancel: () => void;
+  onAccept: () => void;
+};
+
+/** Review of the assistant's edit from the mockup: rate it, keep it, or restore the previous text. */
+export function AssistantReviewBar({ rating, onRate, onCancel, onAccept }: ReviewProps) {
+  return <div className="ds-assistant-review" role="region" aria-label="Результат изменений ИИ-помощника">
+    <span className="ds-review-label">Как вам результат?</span>
+    <div className="ds-review-rate">
+      <button type="button" className="ds-review-icon" aria-label="Результат понравился" aria-pressed={rating === 'up'} onClick={() => onRate('up')}><ThumbsUp size={24} aria-hidden /></button>
+      <button type="button" className="ds-review-icon" aria-label="Результат не понравился" aria-pressed={rating === 'down'} onClick={() => onRate('down')}><ThumbsDown size={24} aria-hidden /></button>
+    </div>
+    <div className="ds-review-actions">
+      <button type="button" className="ds-review-action" onClick={onCancel}><X size={24} aria-hidden />Отменить</button>
+      <button type="button" className="ds-review-action" onClick={onAccept}><Check size={24} aria-hidden />Принять</button>
+    </div>
+  </div>;
 }

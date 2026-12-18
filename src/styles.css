@@ -325,6 +325,14 @@
   .ds-assistant-input textarea::placeholder { color: var(--ds-text-tertiary); }
   .ds-assistant-send { position: absolute; right: 16px; bottom: 16px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--ds-brand); }
   .ds-assistant-send:disabled { color: var(--ds-text-tertiary); cursor: not-allowed; }
+  .ds-assistant-review { position: fixed; z-index: 45; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; max-width: calc(100vw - 32px); padding: 8px 12px; border-radius: 12px; background: #30365c; color: var(--ds-text-inverse); box-shadow: 0 8px 32px rgba(12, 17, 38, 0.16); }
+  .ds-layout[data-assistant] .ds-assistant-review { left: calc((100vw - 472px) / 2); }
+  .ds-review-label { font-size: 16px; line-height: 24px; white-space: nowrap; }
+  .ds-review-rate, .ds-review-actions { display: flex; align-items: center; gap: 4px; }
+  .ds-review-icon, .ds-review-action { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 4px 6px; border-radius: 8px; color: var(--ds-text-inverse); }
+  .ds-review-icon { width: 32px; padding: 4px; }
+  .ds-review-icon:hover, .ds-review-action:hover, .ds-review-icon[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); }
+  .ds-review-action { font-size: 16px; line-height: 24px; font-weight: 500; white-space: nowrap; }
   [data-changed] { border-radius: 4px; background: var(--ds-highlight); }
 }
 /* What the assistant changed against the previous version of the plan. */
@@ -333,6 +341,7 @@
 @media (max-width: 1024px) {
   .ds-layout, .ds-layout[data-assistant] { grid-template-columns: minmax(0, 1fr); padding: 0 12px 16px; }
   .ds-assistant { position: fixed; inset: 0; z-index: 40; height: auto; border-radius: 0; }
+  .ds-layout[data-assistant] .ds-assistant-review { left: 50%; }
   .ds-sidebar { position: static; height: auto; max-height: 60vh; }
   .ds-header { padding: 16px 12px; }
   .ds-lesson-actions { position: static; justify-content: flex-end; padding: 16px 16px 0; }
