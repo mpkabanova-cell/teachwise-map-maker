@@ -15,7 +15,7 @@ export type LessonRequest = {
 
 export const REQUEST_LABELS = {
   operation: 'Режим работы', subject: 'Предмет', grade: 'Параллель', topic: 'Тема урока', lessonType: 'Тип урока', durationMinutes: 'Длительность урока в минутах',
-  additionalPrompt: 'Дополнительные пожелания пользователя', reference: 'Строка справочника', courseProgram: 'Учебная программа', basePlan: 'Готовый план урока',
+  additionalPrompt: 'Дополнительные пожелания пользователя', reference: 'Строка справочника', courseProgram: 'Учебная программа', basePlan: 'Исходный план урока',
   attachmentText: 'Содержание прикреплённого файла', service: 'Служебные параметры сервиса', correction: 'Замечания проверки',
 } as const;
 export const ABSENT = 'не передано';

@@ -106,8 +106,26 @@ it('does not send a base plan when nothing in the reference lesson was changed',
   const lesson = lessonFixture();
   const spec = stageSpecFor(lesson.lessonType, 45)!;
   stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
-  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'x', durationMinutes: 45, goal: '', keyConcepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] } });
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { lessonType: lesson.lessonType, basePlan: { title: 'x', subject: 'x', grade: 'x', lessonType: 'Изучение нового', durationMinutes: 45, goal: '', keyConcepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] } });
   expect(sent()).toMatchObject({ operation: 'generate_from_reference', basePlan: null });
+});
+it('adapts the teacher\'s plan when its duration differs from the requested one, even at 45 minutes', async () => {
+  const lesson = lessonFixture();
+  const spec = stageSpecFor(lesson.lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  await generatePlan(1, 'Математика', '6 класс', 45, undefined, 'openai/gpt-6-luna', { basePlan: { title: lesson.lessonTopic, subject: 'Математика', grade: '6 класс', lessonType: 'Изучение нового', durationMinutes: 60, goal: '', keyConcepts: [], newConcepts: [], educationalResults: [], objectives: [], stages: [] } });
+  expect(sent()).toMatchObject({ operation: 'adapt', durationMinutes: 45, basePlan: { durationMinutes: 60 } });
+});
+it('passes the reference row fields the prompt names, with the lesson tasks as objectives', async () => {
+  const lesson = lessonFixture();
+  const spec = stageSpecFor(lesson.lessonType, 45)!;
+  stream.mockResolvedValue(JSON.stringify(contractAnswer(spec.names, spec.minutes)));
+  await generatePlan(1);
+  const { reference, message } = sent();
+  expect(reference).toMatchObject({ number: 1, topic: lesson.lessonTopic, lessonType: 'Изучение нового', lessonGoal: lesson.goal, keyConcepts: lesson.keyConcepts, newConcepts: lesson.newConcepts, educationalResults: lesson.plannedResults });
+  expect(reference.objectives.length).toBeGreaterThan(0);
+  expect(lesson.additionalContext).toContain(reference.objectives[0]);
+  expect(message).toContain('\n\nИсходный план урока:\nне передано');
 });
 it('passes the similar reference row for a teacher\'s own topic in a subject with a programme', async () => {
   const lesson = lessonFixture(39);

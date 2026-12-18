@@ -23,10 +23,16 @@ export const modelPlanSchema = z.object({
 export type ModelPlan = z.infer<typeof modelPlanSchema>;
 export type PlanMeta = Plan['lesson'];
 
+const conceptKey = (value: string) => value.trim().toLocaleLowerCase('ru');
 /** Returns the checked contract object, or messages the model can act on in a correction request. */
 export function parseModelPlan(value: unknown): { plan: ModelPlan; errors: [] } | { plan: undefined; errors: string[] } {
   const parsed = modelPlanSchema.safeParse(value);
-  if (parsed.success) return { plan: parsed.data, errors: [] };
+  if (parsed.success) {
+    // Prompt of 18.12: newConcepts are a subset of keyConcepts; a new concept the model left out of keyConcepts is added there.
+    const key = new Set(parsed.data.keyConcepts.map(conceptKey));
+    const missing = parsed.data.newConcepts.filter(c => conceptKey(c) && !key.has(conceptKey(c)));
+    return { plan: missing.length ? { ...parsed.data, keyConcepts: [...parsed.data.keyConcepts, ...missing] } : parsed.data, errors: [] };
+  }
   const errors = parsed.error.issues.map(issue => {
     const path = issue.path.join('.') || 'объект';
     if (issue.code === 'unrecognized_keys') return `Лишние поля в ${path}: ${issue.keys.join(', ')}`;

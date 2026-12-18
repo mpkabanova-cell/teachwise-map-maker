@@ -3,7 +3,7 @@ import type { Plan } from './lesson-plan';
 
 export type PlanDigest = { lessonNumber: number; tasks: string[]; signatures: string[] };
 
-const brief = (l: Lesson) => ({ n: l.lessonNumber, topic: l.lessonTopic, type: l.lessonType, unit: l.unitTopic, concepts: [...l.keyConcepts, ...l.newConcepts] });
+const brief = (l: Lesson) => ({ n: l.lessonNumber, topic: l.lessonTopic, type: l.lessonType, unit: l.unitTopic, concepts: [...new Set([...l.keyConcepts, ...l.newConcepts])] });
 
 /** The previous grade of the same subject: its concepts count as already known. */
 function priorCourse(subject: string, grade: string): [string, string] | undefined {

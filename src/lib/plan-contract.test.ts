@@ -42,3 +42,10 @@ it('builds the stored plan from the contract and keeps every stage field for the
   expect(editor.newConcepts).toContain('среднее арифметическое');
   expect(editor.results.map(r => r.label)).toEqual(['Предметные']);
 });
+
+it('keeps new concepts inside key concepts, as the prompt of 18.12 requires', () => {
+  const stage = { title: 'Этап', durationMinutes: 45, goal: 'Цель', teacherActivity: 'Предложите задачу.', studentActivity: 'Решают.', result: 'Ответ получен.', materials: [] };
+  const base = { goal: 'Цель', objectives: ['Задача'], educationalResults: ['Результат'], stages: [stage] };
+  expect(parseModelPlan({ ...base, keyConcepts: ['сумма'], newConcepts: ['Среднее арифметическое'] }).plan?.keyConcepts).toEqual(['сумма', 'Среднее арифметическое']);
+  expect(parseModelPlan({ ...base, keyConcepts: ['сумма', 'среднее арифметическое'], newConcepts: ['Среднее арифметическое'] }).plan?.keyConcepts).toEqual(['сумма', 'среднее арифметическое']);
+});

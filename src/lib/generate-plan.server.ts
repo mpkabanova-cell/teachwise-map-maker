@@ -20,7 +20,9 @@ const cleanJson = (raw: string) => raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g
 const programRow = (l: Lesson) => ({ id: lessonPlanId(l.subject, l.grade, l.lessonNumber), number: l.lessonNumber, unit: l.unitTopic, topic: l.lessonTopic, lessonType: lessonTypeLabel(l.lessonType) });
 const FREE_DEFAULT_TYPE = 'Изучение и освоение нового';
 
-const referenceRow = (lesson: Lesson) => ({ id: lessonPlanId(lesson.subject, lesson.grade, lesson.lessonNumber), number: lesson.lessonNumber, unitTopic: lesson.unitTopic, hours: lesson.hours, topic: lesson.lessonTopic, lessonType: lessonTypeLabel(lesson.lessonType), sourceLessonType: lesson.sourceLessonType ?? lesson.lessonType, lessonGoal: lesson.goal, keyConcepts: lesson.keyConcepts, newConcepts: lesson.newConcepts, educationalResults: lesson.plannedResults, additionalContext: lesson.additionalContext, quarter: lesson.quarter, week: lesson.week });
+/** The reference keeps the lesson tasks as one «Задачи урока: a; b.» line; the model gets them as the `objectives` it must use. */
+export const referenceObjectives = (lesson: Pick<Lesson, 'additionalContext'>) => (lesson.additionalContext ?? '').replace(/^\s*Задачи урока:\s*/, '').replace(/\.\s*$/, '').split(/;\s+/).map(item => item.trim()).filter(Boolean);
+const referenceRow = (lesson: Lesson) => ({ id: lessonPlanId(lesson.subject, lesson.grade, lesson.lessonNumber), number: lesson.lessonNumber, unitTopic: lesson.unitTopic, hours: lesson.hours, topic: lesson.lessonTopic, lessonType: lessonTypeLabel(lesson.lessonType), sourceLessonType: lesson.sourceLessonType ?? lesson.lessonType, lessonGoal: lesson.goal, keyConcepts: lesson.keyConcepts, newConcepts: lesson.newConcepts, educationalResults: lesson.plannedResults, objectives: referenceObjectives(lesson), quarter: lesson.quarter, week: lesson.week });
 const knownType = (type: string | undefined): type is string => Boolean(type && (stagesByType[type] || type === COMBINED_LESSON_TYPE));
 export type CatalogChanges = { lessonType?: string | undefined; basePlan?: PlanJson | undefined; attachmentText?: string | undefined; /** Present when only «Ход урока» of `basePlan` is regenerated. */ regenerate?: { request?: string | undefined } | undefined };
 type Regeneration = { request: string | null; current: PlanJson };
@@ -74,7 +76,10 @@ async function generateCatalogByContract(lesson: Lesson, lessons: Lesson[], dura
   const course = buildLessonContext(lesson, digests);
   const wishes = notes?.trim() || null;
   const attachment = changes.attachmentText?.trim() || null;
-  const adapt = Boolean(wishes) || Boolean(attachment) || duration !== DEFAULT_DURATION || typeChanged;
+  // Section 2 of the prompt: the type is compared with the reference row, the duration with the base plan when there is one, else with 45 minutes.
+  const base = changes.regenerate ? undefined : changes.basePlan;
+  const baseChanged = Boolean(base) && (base!.durationMinutes !== duration || lessonTypeLabel(base!.lessonType) !== lessonTypeLabel(type));
+  const adapt = Boolean(wishes) || Boolean(attachment) || duration !== DEFAULT_DURATION || typeChanged || baseChanged;
   const regeneration: Regeneration | undefined = changes.regenerate && changes.basePlan ? { request: changes.regenerate.request?.trim() || null, current: changes.basePlan } : undefined;
   const input: LessonRequest = {
     // Cases 1a–1d: the teacher changed the type, the duration or added wishes; otherwise case 0a.
