@@ -9,16 +9,17 @@ import { RichView, plainText } from '@/components/ds-controls';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { stageField } from '@/lib/assistant-plan';
+import { MATERIAL_CHOICES, tasksTitle } from '@/lib/lesson-display';
 import { totalMinutes, type EditorPlan, type EditorStage } from '@/lib/plan-model';
 
 type Update = (fn: (p: EditorPlan) => EditorPlan) => void;
 const SOON = 'Скоро';
 
 const MATERIALS = [
-  { title: 'Презентация', img: pitchdeck.url, style: { width: 183, right: -35, bottom: -18 }, checked: true },
-  { title: 'Интерактивные задания', img: tasks.url, style: { width: 163, right: -45, bottom: -51 }, checked: true },
-  { title: 'Рабочий лист', img: worksheet.url, style: { width: 175, right: -10, bottom: -2 }, checked: true },
-  { title: 'Мотивирующее задание', img: pitchdeck.url, style: { width: 183, right: -35, bottom: -18 }, checked: false },
+  { ...MATERIAL_CHOICES[0], img: pitchdeck.url, style: { width: 183, right: -35, bottom: -18 } },
+  { ...MATERIAL_CHOICES[1], img: tasks.url, style: { width: 163, right: -45, bottom: -51 } },
+  { ...MATERIAL_CHOICES[2], img: worksheet.url, style: { width: 175, right: -10, bottom: -2 } },
+  { ...MATERIAL_CHOICES[3], img: pitchdeck.url, style: { width: 183, right: -35, bottom: -18 } },
 ];
 /** «Chose Materials Block»: material services are not connected yet, so every control is inactive. */
 export function MaterialsBlock() {
@@ -52,7 +53,7 @@ export function TasksBlock({ plan, withGoal, update, warning }: { plan: EditorPl
   const [open, setOpen] = useState(true);
   const edit = Boolean(update);
   const set = (fn: (p: EditorPlan) => EditorPlan) => update?.(fn);
-  const title = withGoal ? 'Цель, задачи, результаты и основные понятия' : 'Задачи, результаты и основные понятия';
+  const title = tasksTitle(withGoal);
   return <section className="ds-block" aria-label={title}>
     <div className="ds-block-head">
       <h2 className="ds-h4 flex min-w-0 flex-1 items-center gap-2">{title}{warning && <TooltipProvider delayDuration={0}><Tooltip><TooltipTrigger asChild><span tabIndex={0} aria-label={warning} className="inline-flex text-[#f5821f]"><AlertCircle size={20} aria-hidden fill="currentColor" stroke="white" /></span></TooltipTrigger><TooltipContent>{warning}</TooltipContent></Tooltip></TooltipProvider>}</h2>

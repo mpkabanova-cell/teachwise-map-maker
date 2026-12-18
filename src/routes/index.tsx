@@ -196,7 +196,7 @@ function Index() {
       const errors = validateDraft(p);
       if (errors.length) { toast.error(`Перед скачиванием исправьте: ${errors.join('; ')}`); return; }
       const { planDocxBlob } = await import('@/lib/plan-docx');
-      download(`plan-uroka-${n}.docx`, await planDocxBlob(p));
+      download(`plan-uroka-${n}.docx`, await planDocxBlob(p, { free: active?.free ?? Boolean(p.freeInput) }));
     } else if (kind === 'card') { const card = editorToCardPlan(p); if (card) download(`tekhkarta-${n}.doc`, await techCardWordFile(card)); }
     else if (kind === 'markdown') download(`urok-${n}.md`, editorToMarkdown(p), 'text/markdown;charset=utf-8');
     else download(`urok-${n}.json`, JSON.stringify(editorToPlanJson(p), null, 2), 'application/json;charset=utf-8');
